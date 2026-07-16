@@ -81,7 +81,12 @@ def parse_srt(path):
 def chunk_cues(cues, overlap_cues=None):
     """Agrupa cues en chunks cortos. Cada chunk nuevo arranca con las ultimas
     `overlap_cues` del chunk anterior como contexto (pero el timestamp guardado
-    es el del primer cue *nuevo*, no el del solape, para no desviar el link)."""
+    es el del primer cue *nuevo*, no el del solape, para no desviar el link).
+
+    Devuelve tuplas (chunk_start, chunk_text, cue_list) donde cue_list conserva
+    el timestamp individual de cada linea (start, text) — esto permite despues,
+    al momento de responder, ubicar el segundo EXACTO donde aparece un termino
+    en vez de solo el inicio del chunk."""
     if overlap_cues is None:
         overlap_cues = CHUNK_OVERLAP_CUES
     chunks = []
@@ -96,13 +101,15 @@ def chunk_cues(cues, overlap_cues=None):
         words = sum(len(c[2].split()) for c in current)
         if duration >= CHUNK_SECONDS or words >= CHUNK_MAX_WORDS:
             chunk_text = " ".join(c[2] for c in current)
-            chunks.append((chunk_start, chunk_text))
+            cue_list = [{"start": c[0], "text": c[2]} for c in current]
+            chunks.append((chunk_start, chunk_text, cue_list))
             current = current[-overlap_cues:] if overlap_cues else []
             chunk_start = None
     if current:
         chunk_text = " ".join(c[2] for c in current)
+        cue_list = [{"start": c[0], "text": c[2]} for c in current]
         start_fallback = chunk_start if chunk_start is not None else current[0][0]
-        chunks.append((start_fallback, chunk_text))
+        chunks.append((start_fallback, chunk_text, cue_list))
     return chunks
 
 
@@ -192,13 +199,13 @@ def main():
         chunks = chunk_cues(cues)
 
         points = []
-        texts = [t for _, t in chunks]
+        texts = [t for _, t, _ in chunks]
         for batch_start in range(0, len(texts), EMBED_BATCH):
             batch_texts = texts[batch_start: batch_start + EMBED_BATCH]
             vectors = embed_batch(batch_texts)
             for i, vector in enumerate(vectors):
                 idx = batch_start + i
-                start_seconds, text = chunks[idx]
+                start_seconds, text, cue_list = chunks[idx]
                 point_id = str(uuid.uuid5(NAMESPACE, f"{course}|{video_base}|{idx}"))
                 jellyfin_link = (
                     f"{JELLYFIN_PUBLIC_BASE}/web/index.html#!/video"
@@ -215,6 +222,7 @@ def main():
                         "episode": episode,
                         "start_seconds": start_seconds,
                         "text": text,
+                        "cues": cue_list,
                         "jellyfin_item_id": jellyfin_item_id,
                         "jellyfin_link": jellyfin_link,
                     },

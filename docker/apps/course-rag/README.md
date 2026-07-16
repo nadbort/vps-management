@@ -10,7 +10,7 @@ en ese punto del video.
 | Pieza | Dónde vive | Qué hace |
 |---|---|---|
 | **Qdrant** | `/root/qdrant-docker` (contenedor `qdrant`) | Base de datos vectorial. Colección `course_transcripts` (1536 dims, coseno). Red `n8n-docker_default`, puerto solo en `127.0.0.1:6333`. |
-| **Indexador** | `/root/course-rag/indexer` | Script Python (`index_courses.py`) que recorre `/mnt/gdrive/Learning`, busca `.srt`, los agrupa en chunks cortos (~20s / 90 palabras, con 1 cue de solape entre chunks para no cortar frases), los vectoriza con OpenRouter y los sube a Qdrant. Corre como contenedor on-demand (`docker compose run --rm indexer`), no queda corriendo. |
+| **Indexador** | `/root/course-rag/indexer` | Script Python (`index_courses.py`) que recorre `/mnt/gdrive/Learning`, busca `.srt`, los agrupa en chunks cortos (~20s / 90 palabras, con 1 cue de solape entre chunks para no cortar frases), guarda además cada línea de subtítulo individual (`cues: [{start, text}]`) dentro del payload, los vectoriza con OpenRouter y los sube a Qdrant. Corre como contenedor on-demand (`docker compose run --rm indexer`), no queda corriendo. |
 | **Workflow de n8n** | n8n → workflow **"Buscador de Cursos (RAG)"** (`jAVS0S1Qr8yEbk9I`) | Chat Trigger público → **expande/traduce la pregunta con `gpt-4o-mini`** (los cursos están en inglés, el usuario pregunta en español) → embed de la pregunta expandida → búsqueda vectorial en Qdrant (top 8) **+** búsqueda por palabra clave/raíz sobre todos los chunks → fusiona y arma contexto (hasta 10 chunks) → pregunta a `gpt-4o-mini` → responde con la fuente y el link a Jellyfin. |
 
 ## Modelos usados (vía OpenRouter, misma cuenta/key que usa Hermes)
@@ -53,16 +53,36 @@ set -a && source index.env && set +a
 python3 test_search.py "tu pregunta en texto libre"
 ```
 
-## Cómo se arma el link a Jellyfin
+## Cómo se arma el link a Jellyfin (timestamp exacto, no solo el inicio del chunk)
 
 Cada chunk guarda `jellyfin_item_id` (resuelto contra la API de Jellyfin, matcheando
-por nombre de archivo) y `start_seconds`. El link final:
+por nombre de archivo), `start_seconds` (inicio del chunk, ~20s de ventana) y,
+desde la mejora de precisión, también `cues`: la lista de líneas de subtítulo
+individuales que componen el chunk, cada una con su propio timestamp.
+
+Al responder, el nodo "Construir contexto" (función `pickTimestamp` en el Code
+node) no usa directamente `start_seconds` — primero corre el mismo detector de
+keywords/combos de teclado sobre **cada cue del chunk por separado** y usa el
+timestamp de la cue con mejor puntaje. Si el match fue solo semántico/vectorial
+(ninguna cue puntual matcheó), cae de vuelta a `start_seconds` del chunk como
+antes. Resultado: para preguntas con keyword claro (atajos de teclado, términos
+técnicos) el link salta al **segundo exacto de la frase**, no a un punto ~10-20s
+antes.
+
+El link final:
 
 ```
 https://nadtube.testingnad.space/web/index.html#!/video?id=<item_id>&startPositionTicks=<segundos*10000000>
 ```
 
 `startPositionTicks` es el formato de Jellyfin (1 segundo = 10,000,000 ticks).
+
+> Limite conocido: esta precisión depende de que el keyword/combo se detecte
+> textualmente en alguna cue. Para preguntas puramente conceptuales sin un
+> término léxico claro (que solo encuentran el chunk por similitud semántica),
+> no hay forma de acotar más sin embeddings por cue individual — mucho más caro
+> (10-20x más llamadas de embedding) y no se justifica hoy con el tamaño de la
+> biblioteca.
 
 ## Acceder al chat
 
