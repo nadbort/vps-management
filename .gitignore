@@ -1,0 +1,7 @@
+# Secretos reales - nunca en el repo, solo en el VPS
+*.env
+!*.env.example
+.hermes/
+*_token
+*.key
+*.pem

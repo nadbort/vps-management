@@ -1,0 +1,22 @@
+services:
+  indexer:
+    build: .
+    container_name: course-rag-indexer
+    env_file:
+      - ./index.env
+    environment:
+      - LEARNING_DIR=/mnt/gdrive/Learning
+      - QDRANT_URL=http://qdrant:6333
+      - JELLYFIN_URL=http://jellyfin:8096
+      - JELLYFIN_PUBLIC_BASE=https://nadtube.testingnad.space
+    volumes:
+      - /mnt/gdrive/Learning:/mnt/gdrive/Learning:ro
+    networks:
+      - n8n-docker_default
+      - npm-docker_default
+
+networks:
+  n8n-docker_default:
+    external: true
+  npm-docker_default:
+    external: true
