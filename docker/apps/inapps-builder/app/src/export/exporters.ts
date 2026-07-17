@@ -3,7 +3,50 @@
 // ============================================================================
 import { toPng } from 'html-to-image'
 import { buildDocument } from '../template/build'
+import masterCss from '../template/assets/master.css?raw'
 import type { RaspaDesign } from '../model'
+
+const BRAZE_HOST = 'https://braze-images.com'
+
+async function blobToDataUri(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(String(reader.result))
+    reader.onerror = reject
+    reader.readAsDataURL(blob)
+  })
+}
+
+/**
+ * html-to-image detecta internamente qué @font-face están "en uso" y solo
+ * embebe esas — pero falla en detectar variantes con nombre de familia propio
+ * (p.ej. "PP Object Sans Bold"), aunque el navegador ya las tenga cargadas.
+ * Por eso construimos el fontEmbedCSS nosotros mismos: parseamos los
+ * @font-face reales del master, descargamos cada archivo por el proxy
+ * (same-origin, con CORS) y los embebemos como data URI. Se cachea porque
+ * las fuentes no cambian entre exports.
+ */
+let fontEmbedCssCache: string | null = null
+async function buildFontEmbedCss(): Promise<string> {
+  if (fontEmbedCssCache) return fontEmbedCssCache
+  const rules = [...masterCss.matchAll(/@font-face\s*{[^}]*}/g)].map((m) => m[0])
+  const out: string[] = []
+  for (const rule of rules) {
+    const urlMatch = rule.match(/url\((['"]?)(https:\/\/braze-images\.com[^'")]+)\1\)/)
+    if (!urlMatch) continue
+    const proxied = urlMatch[2].replace(BRAZE_HOST, '/img-proxy')
+    try {
+      const res = await fetch(proxied)
+      if (!res.ok) continue
+      const dataUri = await blobToDataUri(await res.blob())
+      out.push(rule.replace(urlMatch[0], `url(${dataUri})`))
+    } catch {
+      // Si una fuente puntual falla, seguimos con las demás en vez de abortar.
+    }
+  }
+  fontEmbedCssCache = out.join('\n')
+  return fontEmbedCssCache
+}
 
 export function slug(name: string): string {
   return (
@@ -67,41 +110,80 @@ export function readJsonFile(file: File): Promise<unknown> {
 const TRANSPARENT_PX =
   'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
 
+const CAPTURE_WIDTH = 390
+
+function waitImages(doc: Document): Promise<unknown> {
+  return Promise.all(
+    [...doc.images].map((img) =>
+      img.complete ? Promise.resolve() : new Promise((r) => { img.onload = img.onerror = () => r(null) }),
+    ),
+  )
+}
+
 /**
- * PNG del preview. Las imágenes de Braze vienen proxiadas (same-origin) y se
- * embeben bien; cualquier imagen de otro host que no permita CORS se sustituye
- * por un pixel transparente en vez de romper la exportación.
+ * PNG del preview. En vez de capturar el iframe visible (que tiene barra de
+ * scroll y por eso `vw`/`margin:auto` se recalculan mal y descentran el
+ * scratch), renderizamos en un iframe temporal de ancho FIJO y sin scroll
+ * (lo agrandamos a la altura del contenido). Así `vw` resuelve siempre contra
+ * el mismo ancho y el layout es idéntico al render → todo queda centrado.
+ * Las imágenes de Braze van proxiadas (same-origin); las de otros hosts sin
+ * CORS se sustituyen por un pixel transparente en vez de romper la captura.
  */
-export async function exportPng(iframe: HTMLIFrameElement, d: RaspaDesign) {
-  const doc = iframe.contentDocument
-  if (!doc || !doc.body) throw new Error('El preview aún no está listo')
-
-  const opts = {
-    pixelRatio: 2,
-    width: iframe.clientWidth,
-    height: iframe.clientHeight,
-    backgroundColor: '#000000',
-    cacheBust: false,
-    imagePlaceholder: TRANSPARENT_PX,
-  }
-
-  // Oculta los contornos de selección/edición del editor solo durante la captura.
-  const clean = doc.createElement('style')
-  clean.textContent = '[data-slot],.inapp-slot-selected,[contenteditable]{outline:none !important;}'
-  doc.head.appendChild(clean)
+export async function exportPng(_iframe: HTMLIFrameElement, d: RaspaDesign) {
+  const cap = document.createElement('iframe')
+  cap.setAttribute('sandbox', 'allow-scripts allow-same-origin')
+  cap.style.cssText = `position:fixed;left:-10000px;top:0;width:${CAPTURE_WIDTH}px;height:200px;border:0;background:#000;`
+  document.body.appendChild(cap)
 
   try {
+    await new Promise((res) => {
+      cap.onload = () => res(null)
+      cap.srcdoc = buildDocument(d, 'preview')
+    })
+    const cdoc = cap.contentDocument!
+
+    // html-to-image renderiza mal el centrado por `margin:0 auto` de un flex
+    // item (el scratch queda desplazado), pero SÍ respeta `align-items:center`
+    // (así centra el header). Forzamos ese mecanismo durante la captura.
+    const clean = cdoc.createElement('style')
+    clean.textContent =
+      '[data-slot],.inapp-slot-selected,[contenteditable]{outline:none !important;}' +
+      '.contenedor-padding-centrado{align-items:center !important;}' +
+      '.scratch-card-container{margin-left:0 !important;margin-right:0 !important;}'
+    cdoc.head.appendChild(clean)
+
+    // Esperar fuentes + imágenes, luego agrandar el iframe a la altura del
+    // contenido (elimina la barra de scroll) y dejar que el script del
+    // raspable termine de dibujar el canvas.
+    try { await (cdoc as any).fonts?.ready } catch { /* noop */ }
+    await waitImages(cdoc)
+    let height = Math.max(cdoc.documentElement.scrollHeight, cdoc.body.scrollHeight)
+    cap.style.height = height + 'px'
+    void cap.offsetHeight
+    await new Promise((r) => setTimeout(r, 450))
+    height = Math.max(cdoc.documentElement.scrollHeight, cdoc.body.scrollHeight)
+
+    const fontEmbedCSS = await buildFontEmbedCss()
+    const opts = {
+      pixelRatio: 2,
+      width: CAPTURE_WIDTH,
+      height,
+      backgroundColor: '#000000',
+      cacheBust: false,
+      imagePlaceholder: TRANSPARENT_PX,
+      fontEmbedCSS,
+    }
+
     let dataUrl: string
     try {
-      dataUrl = await toPng(doc.body, opts)
+      dataUrl = await toPng(cdoc.body, opts)
     } catch (e) {
-      // Reintento sin fuentes por si el embebido de @font-face falló.
       console.error('exportPng: reintentando sin fuentes tras', e)
-      dataUrl = await toPng(doc.body, { ...opts, skipFonts: true })
+      dataUrl = await toPng(cdoc.body, { ...opts, skipFonts: true })
     }
     const blob = await (await fetch(dataUrl)).blob()
     triggerDownload(blob, `${slug(d.meta.name)}.png`)
   } finally {
-    clean.remove()
+    cap.remove()
   }
 }
