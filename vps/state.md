@@ -17,6 +17,7 @@
 | Qdrant | `/root/qdrant-docker` | `127.0.0.1:6333` | — (interno, solo n8n le habla) | Corriendo; base vectorial del sistema RAG de cursos | Ver [`docker/apps/course-rag/README.md`](../docker/apps/course-rag/README.md) |
 | Course RAG (indexador) | `/root/course-rag/indexer` | — (contenedor on-demand, no queda corriendo) | — | Indexa `.srt` → Qdrant. Se corre manualmente (`docker compose run --rm indexer`) | Ver [`docker/apps/course-rag/README.md`](../docker/apps/course-rag/README.md) |
 | Course RAG (chat) | Workflow de n8n `Buscador de Cursos (RAG)` | vía n8n (5678/webhook) | `n8n.testingnad.space/webhook/...` | Corriendo, publicado y probado end-to-end. **Sin autenticación** (pendiente) | Ver [`docker/apps/course-rag/README.md`](../docker/apps/course-rag/README.md) |
+| In-Apps Builder | `/root/inapps-builder-docker` | ninguno (aislado; solo `npm-docker_default`) | `inapps.testingnad.space` (HTTPS, Let's Encrypt) | Corriendo. Constructor visual (React SPA) de in-apps Braze tipo Raspa y Gana; sin backend, todo en localStorage del navegador | Ver [`docker/apps/inapps-builder/README.md`](../docker/apps/inapps-builder/README.md) |
 
 ## Infraestructura a nivel de sistema (no-Docker)
 
@@ -30,7 +31,7 @@
 
 - `n8n-docker_default` (n8n, y ahora también Qdrant — así n8n le habla por nombre
   de contenedor `qdrant`)
-- `npm-docker_default` (la comparten NPM y Jellyfin)
+- `npm-docker_default` (la comparten NPM, Jellyfin e In-Apps Builder)
 - El indexador de Course RAG (contenedor on-demand, no queda corriendo) se conecta
   a ambas redes para poder hablarle a Qdrant y a Jellyfin.
 - Hermes usa `network_mode: host` (no crea red propia, comparte la red del host).

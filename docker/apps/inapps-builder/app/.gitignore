@@ -1,0 +1,10 @@
+node_modules
+dist
+dist-ssr
+*.local
+.env
+*.tsbuildinfo
+vite.config.js
+vite.config.d.ts
+# Assets generados por sync-master (se regeneran desde INAPP-MASTER):
+src/template/assets/

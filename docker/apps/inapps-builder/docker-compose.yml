@@ -1,0 +1,17 @@
+# App AISLADA: contenedor propio, red default propia, SIN puertos al host
+# (ufw está inactivo en el VPS; nada debe exponerse directo a internet).
+# Solo se une además a npm-docker_default para que Nginx Proxy Manager la
+# alcance por nombre de contenedor y publique inapps.testingnad.space con SSL.
+services:
+  inapps-builder:
+    build: .
+    container_name: inapps-builder
+    restart: unless-stopped
+    networks:
+      - default
+      - npm-docker_default
+
+networks:
+  default:
+  npm-docker_default:
+    external: true
