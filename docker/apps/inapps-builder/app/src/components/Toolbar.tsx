@@ -93,6 +93,10 @@ export function Toolbar() {
         Nuevo
       </button>
 
+      <button className="btn" onClick={() => fileRef.current?.click()}>
+        Importar
+      </button>
+
       <div className="menu-wrap">
         <button className="btn btn-primary" onClick={() => setMenuOpen((o) => !o)}>
           Exportar ▾
@@ -116,7 +120,6 @@ export function Toolbar() {
             >
               Exportar diseño (.json)
             </button>
-            <button onClick={() => fileRef.current?.click()}>Importar diseño (.json)</button>
             <button onClick={doPng}>Exportar imagen (.png)</button>
           </div>
         )}
