@@ -146,20 +146,34 @@ function applyRevealed(doc: Document) {
 }
 
 /**
- * PNG del preview. En vez de capturar el iframe visible (que tiene barra de
- * scroll y por eso `vw`/`margin:auto` se recalculan mal y descentran el
- * scratch), renderizamos en un iframe temporal de ancho FIJO y sin scroll
- * (lo agrandamos a la altura del contenido). Así `vw` resuelve siempre contra
- * el mismo ancho y el layout es idéntico al render → todo queda centrado.
+ * PNG del preview. Renderizamos en un iframe temporal con las MISMAS
+ * dimensiones del preview visible (ancho fijo + alto del "teléfono"), para
+ * conservar la proporción que ve el usuario: la tarjeta queda centrada con el
+ * fondo oscuro arriba/abajo (via `justify-content:center` del inapp-center) en
+ * vez de recortarse a la altura del contenido (que deformaba el estado
+ * revelado). Solo crece si el contenido supera el alto del teléfono, para no
+ * recortar. Forzamos `align-items:center` porque html-to-image renderiza mal
+ * el centrado por `margin:auto` de un flex item (descentraba el scratch).
  * Las imágenes de Braze van proxiadas (same-origin); las de otros hosts sin
  * CORS se sustituyen por un pixel transparente en vez de romper la captura.
  * Si el preview en vivo ya fue raspado, el PNG muestra el premio revelado.
  */
 export async function exportPng(iframe: HTMLIFrameElement, d: RaspaDesign) {
   const revealed = isLiveRevealed(iframe)
+
+  // Dimensiones del preview en vivo → conservan la proporción del teléfono.
+  let capW = CAPTURE_WIDTH
+  let minH = Math.round((CAPTURE_WIDTH * 844) / 390)
+  try {
+    if (iframe?.clientWidth && iframe?.clientHeight) {
+      capW = iframe.clientWidth
+      minH = iframe.clientHeight
+    }
+  } catch { /* usa fallback */ }
+
   const cap = document.createElement('iframe')
   cap.setAttribute('sandbox', 'allow-scripts allow-same-origin')
-  cap.style.cssText = `position:fixed;left:-10000px;top:0;width:${CAPTURE_WIDTH}px;height:200px;border:0;background:#000;`
+  cap.style.cssText = `position:fixed;left:-10000px;top:0;width:${capW}px;height:${minH}px;border:0;background:#000;`
   document.body.appendChild(cap)
 
   try {
@@ -169,9 +183,6 @@ export async function exportPng(iframe: HTMLIFrameElement, d: RaspaDesign) {
     })
     const cdoc = cap.contentDocument!
 
-    // html-to-image renderiza mal el centrado por `margin:0 auto` de un flex
-    // item (el scratch queda desplazado), pero SÍ respeta `align-items:center`
-    // (así centra el header). Forzamos ese mecanismo durante la captura.
     const clean = cdoc.createElement('style')
     clean.textContent =
       '[data-slot],.inapp-slot-selected,[contenteditable]{outline:none !important;}' +
@@ -179,25 +190,25 @@ export async function exportPng(iframe: HTMLIFrameElement, d: RaspaDesign) {
       '.scratch-card-container{margin-left:0 !important;margin-right:0 !important;}'
     cdoc.head.appendChild(clean)
 
-    // Esperar fuentes + imágenes, luego agrandar el iframe a la altura del
-    // contenido (elimina la barra de scroll) y dejar que el script del
-    // raspable termine de dibujar el canvas.
+    // Esperar fuentes + imágenes y que el script del raspable dibuje el canvas.
     try { await (cdoc as any).fonts?.ready } catch { /* noop */ }
     await waitImages(cdoc)
-    let height = Math.max(cdoc.documentElement.scrollHeight, cdoc.body.scrollHeight)
+    await new Promise((r) => setTimeout(r, 450))
+    // Si el usuario ya raspó en el preview, reproducimos el estado revelado.
+    if (revealed) applyRevealed(cdoc)
+
+    // Altura = alto del teléfono como mínimo (tarjeta centrada con fondo), y
+    // solo mayor si el contenido no cabe (para no recortarlo).
+    let height = Math.max(minH, cdoc.documentElement.scrollHeight, cdoc.body.scrollHeight)
     cap.style.height = height + 'px'
     void cap.offsetHeight
-    await new Promise((r) => setTimeout(r, 450))
-    // Si el usuario ya raspó en el preview, reproducimos el estado revelado
-    // (el script del raspable dibujó el canvas; ahora lo ocultamos y mostramos
-    // el premio, igual que al terminar de raspar).
-    if (revealed) applyRevealed(cdoc)
-    height = Math.max(cdoc.documentElement.scrollHeight, cdoc.body.scrollHeight)
+    await new Promise((r) => setTimeout(r, 150))
+    height = Math.max(minH, cdoc.documentElement.scrollHeight, cdoc.body.scrollHeight)
 
     const fontEmbedCSS = await buildFontEmbedCss()
     const opts = {
       pixelRatio: 2,
-      width: CAPTURE_WIDTH,
+      width: capW,
       height,
       backgroundColor: '#000000',
       cacheBust: false,
