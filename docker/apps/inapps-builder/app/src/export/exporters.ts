@@ -120,6 +120,31 @@ function waitImages(doc: Document): Promise<unknown> {
   )
 }
 
+/** ¿El preview en vivo ya fue raspado (premio revelado)? */
+function isLiveRevealed(iframe: HTMLIFrameElement | null): boolean {
+  try {
+    const doc = iframe?.contentDocument
+    const win = iframe?.contentWindow
+    if (!doc || !win) return false
+    const canvas = doc.getElementById('scratch-canvas') as HTMLCanvasElement | null
+    if (canvas && (canvas.style.display === 'none' || win.getComputedStyle(canvas).display === 'none')) return true
+    const after = doc.querySelector('.texto-despues-de-raspar') as HTMLElement | null
+    if (after && win.getComputedStyle(after).display !== 'none') return true
+    return false
+  } catch {
+    return false
+  }
+}
+
+/** Replica en el documento capturado el estado "premio revelado" (oculta el
+ *  canvas y muestra el texto de después de raspar), igual que showCta(). */
+function applyRevealed(doc: Document) {
+  const canvas = doc.getElementById('scratch-canvas')
+  if (canvas) canvas.style.display = 'none'
+  doc.querySelectorAll<HTMLElement>('.texto-antes-de-raspar').forEach((e) => (e.style.display = 'none'))
+  doc.querySelectorAll<HTMLElement>('.texto-despues-de-raspar').forEach((e) => (e.style.display = 'inline-block'))
+}
+
 /**
  * PNG del preview. En vez de capturar el iframe visible (que tiene barra de
  * scroll y por eso `vw`/`margin:auto` se recalculan mal y descentran el
@@ -128,8 +153,10 @@ function waitImages(doc: Document): Promise<unknown> {
  * el mismo ancho y el layout es idéntico al render → todo queda centrado.
  * Las imágenes de Braze van proxiadas (same-origin); las de otros hosts sin
  * CORS se sustituyen por un pixel transparente en vez de romper la captura.
+ * Si el preview en vivo ya fue raspado, el PNG muestra el premio revelado.
  */
-export async function exportPng(_iframe: HTMLIFrameElement, d: RaspaDesign) {
+export async function exportPng(iframe: HTMLIFrameElement, d: RaspaDesign) {
+  const revealed = isLiveRevealed(iframe)
   const cap = document.createElement('iframe')
   cap.setAttribute('sandbox', 'allow-scripts allow-same-origin')
   cap.style.cssText = `position:fixed;left:-10000px;top:0;width:${CAPTURE_WIDTH}px;height:200px;border:0;background:#000;`
@@ -161,6 +188,10 @@ export async function exportPng(_iframe: HTMLIFrameElement, d: RaspaDesign) {
     cap.style.height = height + 'px'
     void cap.offsetHeight
     await new Promise((r) => setTimeout(r, 450))
+    // Si el usuario ya raspó en el preview, reproducimos el estado revelado
+    // (el script del raspable dibujó el canvas; ahora lo ocultamos y mostramos
+    // el premio, igual que al terminar de raspar).
+    if (revealed) applyRevealed(cdoc)
     height = Math.max(cdoc.documentElement.scrollHeight, cdoc.body.scrollHeight)
 
     const fontEmbedCSS = await buildFontEmbedCss()
