@@ -1,9 +1,11 @@
 # inapps-builder
 
 Constructor visual (tipo Elementor) para armar mensajes **In-App de Braze** a
-partir del design system `INAPP-MASTER`. Primer tipo soportado: **Raspa y Gana**.
-SPA 100% estática (React + Vite) servida por nginx. **No guarda nada en el
-servidor**: los diseños viven en el `localStorage` del navegador.
+partir del design system `INAPP-MASTER`. Un dashboard inicial deja elegir el
+tipo de inapp a crear — hoy **Raspa y Gana** y **Ruleta** (registrados en
+`app/src/types/registry.tsx`; ver `ADDING_INAPP_TYPES.md` para agregar uno
+nuevo). SPA 100% estática (React + Vite) servida por nginx. **No guarda nada
+en el servidor**: los diseños viven en el `localStorage` del navegador.
 
 - **Dominio:** `inapps.testingnad.space` (vía Nginx Proxy Manager, SSL Let's Encrypt)
 - **Carpeta en el VPS:** `/root/inapps-builder-docker/`
@@ -13,23 +15,26 @@ servidor**: los diseños viven en el `localStorage` del navegador.
 ## Cómo funciona (relación con INAPP-MASTER)
 
 El builder **no reescribe** los componentes: consume los archivos HTML reales de
-`INAPP-MASTER` como datos (opción de sincronización "A").
+`INAPP-MASTER` como datos (opción de sincronización "A"). Cada tipo de inapp
+(Raspa y Gana, Ruleta) es un módulo independiente bajo `app/src/types/<id>/`,
+enchufado en `app/src/types/registry.tsx`; `template/build.ts` arma el
+esqueleto del documento (siempre el mismo) y le pide a `REGISTRY[tipo]` el
+contenido interno — ver `ADDING_INAPP_TYPES.md` para el detalle de cómo
+agregar un tipo nuevo.
 
-1. `app/src/template/manifests.js` es el **contrato**: por cada componente
-   (6 headers + 3 deals) declara qué campos son editables y con qué selector CSS
-   se ubican dentro de su fragmento. Es la fuente única que comparten el script
+1. Cada tipo declara su propio **contrato de selectores** (`manifests.js` para
+   Raspa y Gana — 6 headers + 3 deals intercambiables —, `types/ruleta/manifest.js`
+   para Ruleta, una plantilla fija). Es la fuente única que comparten el script
    de sync y la app (render + panel de propiedades).
-2. `app/scripts/sync-master.mjs` copia desde `INAPP-MASTER`:
-   - el `<style>` de `inappMaster.html` → `assets/master.css`
-   - el script del raspable (tokenizado) → `assets/scratch.template.js`
-   - los 9 fragmentos → `assets/fragments/*.html`
-   y **valida el contrato**: cada selector debe resolver a 1 nodo, los temas y
-   variables CSS deben existir, y todos los tokens del script deben inyectarse.
-   Si algo se rompió, **aborta sin escribir nada** (la app conserva la última
-   versión buena).
-3. El motor de render (`app/src/template/build.ts`) parsea cada fragmento con
-   `DOMParser`, inyecta los valores según el manifiesto y ensambla el documento
-   final (mismo esqueleto que `inappMaster.html`).
+2. `app/scripts/sync-master.mjs` copia desde `INAPP-MASTER` el `<style>` →
+   `assets/master.css`, los scripts de animación (raspable + ruleta, tokenizados
+   donde aplica) y los fragmentos de cada tipo → `assets/fragments/*.html`, y
+   **valida el contrato** de todos los tipos registrados: cada selector debe
+   resolver a 1 nodo, los temas y variables CSS deben existir. Si algo se rompió,
+   **aborta sin escribir nada** (la app conserva la última versión buena).
+3. El motor de render de cada tipo (`types/<id>/render.ts`) parsea su fragmento
+   con `DOMParser`, inyecta los valores según su contrato y ensambla el
+   documento final (mismo esqueleto que `inappMaster.html`).
 
 **Cuando edites `INAPP-MASTER`** (estilos o estructura): corre `npm run deploy`
 (o `npm run sync-master` en local). Los cambios de CSS y de estructura fluyen

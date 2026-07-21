@@ -19,6 +19,7 @@ import crypto from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import { parse } from 'node-html-parser'
 import { COMPONENTS } from '../src/template/manifests.js'
+import { flattenSelectors, RULETA_CORE_CLASSES, RULETA_CORE_IDS } from '../src/types/ruleta/manifest.js'
 
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url))
 const APP_DIR = path.resolve(SCRIPT_DIR, '..')
@@ -70,7 +71,7 @@ for (const cssVar of ['--bg-inapp', '--color-texto', '--color-destacado', '--sub
   if (!masterCss.includes(cssVar)) fail(`Falta la variable CSS ${cssVar} en el master (¿renombrada?)`)
 }
 // Clases núcleo que la estructura del builder da por sentadas:
-for (const cls of ['contenedorinapp-flex', 'contenedor-padding-centrado', 'scratch-card-container', 'prize-layer', 'atomo-caja-cta', 'cta-base', 'text-legal']) {
+for (const cls of ['contenedorinapp-flex', 'contenedor-padding-centrado', 'scratch-card-container', 'prize-layer', 'atomo-caja-cta', 'cta-base', 'text-legal', ...RULETA_CORE_CLASSES]) {
   if (!masterCss.includes(cls)) fail(`Falta la clase .${cls} en el CSS del master`)
 }
 
@@ -104,6 +105,20 @@ if (!scratchRaw) {
   scratchTemplate = s.trim()
 }
 
+// --- 2b. Script de la ruleta (sin tokens: no depende de config dinámica) ----
+let ruletaScript = ''
+if (scratchRaw) {
+  const parts = scratchRaw.split('/*SCRIPT RULETA*/')
+  if (parts.length < 2) {
+    fail('No se encontró el marcador "/*SCRIPT RULETA*/" — no se puede separar el script de la ruleta')
+  } else {
+    ruletaScript = parts[1].trim()
+    if (!/function\s+girarRuleta\s*\(/.test(ruletaScript)) {
+      fail('El script tras "/*SCRIPT RULETA*/" ya no define function girarRuleta() (¿cambió la lógica en el master?)')
+    }
+  }
+}
+
 // --- 3 + 4. Fragmentos y validación de selectores ---------------------------
 const fragmentOut = [] // { name, html }
 for (const comp of COMPONENTS) {
@@ -133,6 +148,34 @@ for (const comp of COMPONENTS) {
   fragmentOut.push({ name: path.basename(comp.file), html: frag })
 }
 
+// --- 3b + 4b. Fragmento de la ruleta y validación de sus selectores ---------
+const RULETA_FRAGMENT_FILE = 'templates/ruleta.html'
+const ruletaFragPath = path.join(MASTER_PATH, RULETA_FRAGMENT_FILE)
+let ruletaFragment = ''
+if (!fs.existsSync(ruletaFragPath)) {
+  fail(`[ruleta] no existe el fragmento ${RULETA_FRAGMENT_FILE}`)
+} else {
+  ruletaFragment = fs.readFileSync(ruletaFragPath, 'utf8')
+  const root = parse(ruletaFragment)
+  for (const { note, selector } of flattenSelectors()) {
+    let matched
+    try {
+      matched = root.querySelectorAll(selector)
+    } catch (e) {
+      fail(`[ruleta] selector inválido "${selector}" (${note}): ${e.message}`)
+      continue
+    }
+    if (matched.length !== 1) {
+      fail(`[ruleta] el selector "${selector}" (${note}) resolvió a ${matched.length} nodos (se esperaba 1) en ${RULETA_FRAGMENT_FILE}`)
+    }
+  }
+  for (const id of RULETA_CORE_IDS) {
+    if (root.querySelectorAll(`#${id}`).length !== 1) {
+      fail(`[ruleta] no se encontró id="${id}" en ${RULETA_FRAGMENT_FILE} (lo requiere girarRuleta())`)
+    }
+  }
+}
+
 // --- Abortar si hubo cualquier error (sin escribir nada) --------------------
 if (errors.length) {
   console.error(`\n${RED}✗ Validación de contrato fallida — no se sincronizó nada.${RESET}`)
@@ -147,17 +190,19 @@ fs.rmSync(ASSETS_DIR, { recursive: true, force: true })
 fs.mkdirSync(FRAGMENTS_DIR, { recursive: true })
 fs.writeFileSync(path.join(ASSETS_DIR, 'master.css'), masterCss, 'utf8')
 fs.writeFileSync(path.join(ASSETS_DIR, 'scratch.template.js'), scratchTemplate, 'utf8')
+fs.writeFileSync(path.join(ASSETS_DIR, 'ruleta.script.js'), ruletaScript, 'utf8')
 for (const f of fragmentOut) fs.writeFileSync(path.join(FRAGMENTS_DIR, f.name), f.html, 'utf8')
+fs.writeFileSync(path.join(FRAGMENTS_DIR, 'ruleta.html'), ruletaFragment, 'utf8')
 
 const meta = {
   syncedAt: new Date().toISOString(),
   masterPath: MASTER_PATH,
   masterHash: crypto.createHash('sha256').update(html).digest('hex').slice(0, 16),
   themes,
-  fragmentCount: fragmentOut.length,
+  fragmentCount: fragmentOut.length + 1,
 }
 fs.writeFileSync(path.join(ASSETS_DIR, 'master.meta.json'), JSON.stringify(meta, null, 2), 'utf8')
 
-console.log(`${GREEN}✓${RESET} ${fragmentOut.length} fragmentos · ${themes.length} temas · CSS ${(masterCss.length / 1024).toFixed(0)}KB`)
+console.log(`${GREEN}✓${RESET} ${fragmentOut.length} fragmentos + ruleta · ${themes.length} temas · CSS ${(masterCss.length / 1024).toFixed(0)}KB`)
 console.log(`${GREEN}✓${RESET} temas: ${DIM}${themes.join(', ')}${RESET}`)
 console.log(`${GREEN}✓ sync-master OK${RESET} ${DIM}(hash ${meta.masterHash})${RESET}`)

@@ -11,9 +11,10 @@ import { LibraryPanel } from './components/LibraryPanel'
 import { PreviewFrame } from './components/PreviewFrame'
 import { PropertiesPanel } from './components/PropertiesPanel'
 import { DesignsModal } from './components/DesignsModal'
+import { Dashboard } from './components/Dashboard'
 import { useBuilder, useTemporal } from './store/store'
 import { useUI } from './store/ui'
-import { listDesigns, loadDesign, saveDesign } from './store/persistence'
+import { listDesigns, loadDesign } from './store/persistence'
 
 export default function App() {
   const setHeaderVariant = useBuilder((s) => s.setHeaderVariant)
@@ -23,19 +24,25 @@ export default function App() {
   const toasts = useUI((s) => s.toasts)
   const dismiss = useUI((s) => s.dismiss)
   const pushToast = useUI((s) => s.toast)
+  const view = useUI((s) => s.view)
+  const setView = useUI((s) => s.setView)
   const { undo, redo } = useTemporal()
 
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }))
 
-  // Carga inicial: último diseño guardado, o persiste el default.
+  // Carga inicial: si hay diseños guardados, abre el más reciente; si no,
+  // arranca en el dashboard para que el usuario elija el tipo de inapp.
   useEffect(() => {
     const idx = listDesigns()
     if (idx.length) {
       const d = loadDesign(idx[0].id)
-      if (d) replaceDesign(d)
-    } else {
-      saveDesign(useBuilder.getState().design)
+      if (d) {
+        replaceDesign(d)
+        setView('builder')
+        return
+      }
     }
+    setView('dashboard')
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
@@ -78,6 +85,21 @@ export default function App() {
       setDealType(data.id)
       select('deal')
     }
+  }
+
+  if (view === 'dashboard') {
+    return (
+      <div className="app">
+        <Dashboard />
+        <div className="toast-stack">
+          {toasts.map((t) => (
+            <div key={t.id} className={`toast toast-${t.kind}`} onClick={() => dismiss(t.id)}>
+              {t.msg}
+            </div>
+          ))}
+        </div>
+      </div>
+    )
   }
 
   return (

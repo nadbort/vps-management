@@ -13,11 +13,10 @@ import { importDesign, saveDesign } from '../store/persistence'
 export function Toolbar() {
   const design = useBuilder((s) => s.design)
   const mutate = useBuilder((s) => s.mutate)
-  const newDesign = useBuilder((s) => s.newDesign)
   const replaceDesign = useBuilder((s) => s.replaceDesign)
   const saveStatus = useBuilder((s) => s.saveStatus)
   const { canUndo, canRedo, undo, redo } = useTemporal()
-  const { toast, setDesignsOpen, bumpPreview } = useUI()
+  const { toast, setDesignsOpen, setView, bumpPreview } = useUI()
   const [menuOpen, setMenuOpen] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
 
@@ -89,8 +88,8 @@ export function Toolbar() {
       <button className="btn" onClick={() => setDesignsOpen(true)}>
         Mis diseños
       </button>
-      <button className="btn" onClick={newDesign}>
-        Nuevo
+      <button className="btn" onClick={() => setView('dashboard')}>
+        Inicio
       </button>
 
       <button className="btn" onClick={() => fileRef.current?.click()}>

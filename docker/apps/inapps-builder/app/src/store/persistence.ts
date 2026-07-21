@@ -2,7 +2,7 @@
 // Persistencia en localStorage (sin servidor). Un índice liviano + un registro
 // por diseño, para no reescribir todo en cada autosave.
 // ============================================================================
-import { designSchema, type RaspaDesign } from '../model'
+import { designSchema, type Design } from '../model'
 import { migrate } from './migrations'
 
 const INDEX_KEY = 'inapps:index'
@@ -12,6 +12,7 @@ export interface DesignIndexEntry {
   id: string
   name: string
   theme: string
+  type: string
   updatedAt: string
 }
 
@@ -30,13 +31,13 @@ function writeIndex(entries: DesignIndexEntry[]) {
   localStorage.setItem(INDEX_KEY, JSON.stringify(entries))
 }
 
-function upsertIndex(d: RaspaDesign) {
+function upsertIndex(d: Design) {
   const entries = listDesigns().filter((e) => e.id !== d.meta.id)
-  entries.push({ id: d.meta.id, name: d.meta.name, theme: d.theme, updatedAt: d.meta.updatedAt })
+  entries.push({ id: d.meta.id, name: d.meta.name, theme: d.theme, type: d.type, updatedAt: d.meta.updatedAt })
   writeIndex(entries)
 }
 
-export function loadDesign(id: string): RaspaDesign | null {
+export function loadDesign(id: string): Design | null {
   try {
     const raw = localStorage.getItem(designKey(id))
     if (!raw) return null
@@ -49,7 +50,7 @@ export function loadDesign(id: string): RaspaDesign | null {
 
 export type SaveResult = { ok: true } | { ok: false; error: string }
 
-export function saveDesign(d: RaspaDesign): SaveResult {
+export function saveDesign(d: Design): SaveResult {
   try {
     d.meta.updatedAt = new Date().toISOString()
     localStorage.setItem(designKey(d.meta.id), JSON.stringify(d))
@@ -71,11 +72,11 @@ export function deleteDesign(id: string) {
   writeIndex(listDesigns().filter((e) => e.id !== id))
 }
 
-export function importDesign(raw: unknown): RaspaDesign {
+export function importDesign(raw: unknown): Design {
   // migrate() valida con zod al final; lanza si el objeto no cumple el esquema.
   return migrate(raw)
 }
 
-export function validateDesign(d: RaspaDesign): boolean {
+export function validateDesign(d: Design): boolean {
   return designSchema.safeParse(d).success
 }

@@ -2,11 +2,13 @@ import { useEffect, useState } from 'react'
 import { useBuilder } from '../store/store'
 import { useUI } from '../store/ui'
 import { deleteDesign, listDesigns, loadDesign, saveDesign, type DesignIndexEntry } from '../store/persistence'
-import { createDesign, uid } from '../model'
+import { uid } from '../model'
+import { REGISTRY } from '../types/registry'
 
 export function DesignsModal() {
   const open = useUI((s) => s.designsOpen)
   const setOpen = useUI((s) => s.setDesignsOpen)
+  const setView = useUI((s) => s.setView)
   const toast = useUI((s) => s.toast)
   const design = useBuilder((s) => s.design)
   const replaceDesign = useBuilder((s) => s.replaceDesign)
@@ -40,14 +42,15 @@ export function DesignsModal() {
     if (!confirm(`¿Eliminar "${name}"? Esta acción no se puede deshacer.`)) return
     deleteDesign(id)
     refresh()
-    if (design.meta.id === id) replaceDesign(createDesign())
+    if (design.meta.id === id) {
+      setOpen(false)
+      setView('dashboard')
+    }
   }
 
   const createNew = () => {
-    const d = createDesign()
-    saveDesign(d)
-    replaceDesign(d)
     setOpen(false)
+    setView('dashboard')
   }
 
   return (
@@ -69,7 +72,7 @@ export function DesignsModal() {
               <div className="design-meta" onClick={() => openDesign(e.id)}>
                 <span className="design-name">{e.name}</span>
                 <span className="design-sub">
-                  {e.theme} · {new Date(e.updatedAt).toLocaleString()}
+                  {REGISTRY[e.type as keyof typeof REGISTRY]?.label ?? e.type} · {e.theme} · {new Date(e.updatedAt).toLocaleString()}
                 </span>
               </div>
               <div className="design-actions">

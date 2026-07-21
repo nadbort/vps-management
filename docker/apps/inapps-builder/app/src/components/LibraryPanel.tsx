@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { useDraggable } from '@dnd-kit/core'
 import { useBuilder } from '../store/store'
-import { componentsOfKind, type RaspaDesign } from '../model'
+import { componentsOfKind, type Design, type RaspaDesign } from '../model'
 import { MASTER_META } from '../template/build'
 import {
   LAYOUTS,
@@ -41,17 +41,13 @@ function DraggableCard({
   )
 }
 
-export function LibraryPanel() {
-  const design = useBuilder((s) => s.design)
-  const mutate = useBuilder((s) => s.mutate)
+function RaspaGanaSections({ design }: { design: RaspaDesign }) {
   const setHeaderVariant = useBuilder((s) => s.setHeaderVariant)
   const setDealType = useBuilder((s) => s.setDealType)
   const select = useBuilder((s) => s.select)
 
-  const set = (fn: (d: RaspaDesign) => void) => mutate(fn)
-
   return (
-    <aside className="panel library">
+    <>
       <Section title="Header">
         <div className="card-grid">
           {componentsOfKind('header').map((c) => (
@@ -83,6 +79,27 @@ export function LibraryPanel() {
           ))}
         </div>
       </Section>
+    </>
+  )
+}
+
+export function LibraryPanel() {
+  const design = useBuilder((s) => s.design)
+  const mutate = useBuilder((s) => s.mutate)
+
+  const set = (fn: (d: Design) => void) => mutate(fn)
+
+  return (
+    <aside className="panel library">
+      {design.type === 'raspa-gana' ? (
+        <RaspaGanaSections design={design} />
+      ) : (
+        <Section title="Ruleta">
+          <p className="prop-hint">
+            La ruleta es una plantilla fija (rueda + 4 premios). Edita su contenido desde el panel de la derecha.
+          </p>
+        </Section>
+      )}
 
       <Section title="Tema">
         <div className="chip-grid">
@@ -137,14 +154,6 @@ export function LibraryPanel() {
             onChange={(e) => set((d) => (d.closeButton = e.target.checked))}
           />
           Botón de cerrar (X)
-        </label>
-        <label className="check">
-          <input
-            type="checkbox"
-            checked={design.legal.visible}
-            onChange={(e) => set((d) => (d.legal.visible = e.target.checked))}
-          />
-          Mostrar textos legales
         </label>
       </Section>
     </aside>
