@@ -4,8 +4,8 @@
 // (incluye cómo generar el icono de la card con IA).
 // ============================================================================
 import type { ReactNode } from 'react'
-import type { Design, RaspaDesign, RuletaDesign } from '../model'
-import { createRaspaGanaDesign, createRuletaDesign } from '../model'
+import type { Design, RaspaDesign, RuletaDesign, EstaticoDesign } from '../model'
+import { createRaspaGanaDesign, createRuletaDesign, createEstaticoDesign } from '../model'
 import type { BuildMode } from '../template/domUtils'
 import * as raspaGanaRender from './raspaGana/render'
 import * as raspaGanaExport from './raspaGana/export'
@@ -13,8 +13,23 @@ import { RaspaGanaProperties } from './raspaGana/PropertiesPanel'
 import * as ruletaRender from './ruleta/render'
 import * as ruletaExport from './ruleta/export'
 import { RuletaProperties } from './ruleta/PropertiesPanel'
+import * as estaticoRender from './estatico/render'
+import * as estaticoExport from './estatico/export'
+import { EstaticoProperties } from './estatico/PropertiesPanel'
 import raspaGanaIcon from '../assets/dashboard-icons/raspa-gana.png'
 import ruletaIcon from '../assets/dashboard-icons/ruleta.png'
+
+// Icono inline del inapp estático (canvas libre con bloques apilados). No usa
+// la generación por IA de las otras cards para no depender de una API key;
+// puede reemplazarse luego por un PNG generado con generate-dashboard-icons.mjs.
+const EstaticoIcon = (
+  <svg viewBox="0 0 72 72" width="72" height="72" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <rect x="14" y="8" width="44" height="56" rx="6" fill="#2a2f3a" stroke="#4a5262" strokeWidth="2" />
+    <rect x="22" y="16" width="28" height="8" rx="2" fill="#ff441f" />
+    <rect x="22" y="30" width="28" height="12" rx="2" fill="#5a6270" />
+    <rect x="22" y="48" width="28" height="8" rx="4" fill="#34c85a" />
+  </svg>
+)
 
 export interface InappTypeDef {
   id: Design['type']
@@ -31,6 +46,12 @@ export interface InappTypeDef {
   isRevealed: (iframe: HTMLIFrameElement | null) => boolean
   applyRevealed: (doc: Document) => void
   PropertiesPanel: (props: { design: any }) => JSX.Element
+  /** Clase del contenedor de contenido. Si se omite, buildDocument usa el
+   *  default fijo `contenedor-padding-centrado gap-lg`. */
+  containerClass?: (design: any) => string
+  /** Si es true, buildDocument NO envuelve el innerHtml en un contenedor de
+   *  contenido: el tipo emite sus propios contenedores (inapp estático). */
+  rawContent?: boolean
 }
 
 export const REGISTRY: Record<Design['type'], InappTypeDef> = {
@@ -57,6 +78,19 @@ export const REGISTRY: Record<Design['type'], InappTypeDef> = {
     isRevealed: ruletaExport.isRevealed,
     applyRevealed: ruletaExport.applyRevealed,
     PropertiesPanel: RuletaProperties,
+  },
+  estatico: {
+    id: 'estatico',
+    label: 'Inapp estático',
+    description: 'Canvas libre: arrastra, apila y edita bloques (textos, imágenes, CTAs, deals…) a tu gusto.',
+    icon: EstaticoIcon,
+    createDesign: (name) => createEstaticoDesign(name),
+    buildInner: (d: EstaticoDesign, mode) => estaticoRender.buildInner(d, mode),
+    bodyScript: () => estaticoRender.bodyScript(),
+    isRevealed: estaticoExport.isRevealed,
+    applyRevealed: estaticoExport.applyRevealed,
+    PropertiesPanel: EstaticoProperties,
+    rawContent: true,
   },
 }
 

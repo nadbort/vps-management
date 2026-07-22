@@ -3,7 +3,7 @@
 // a la siguiente. Al cargar/importar un diseño se aplican en cadena hasta
 // SCHEMA_VERSION. Hoy solo existe la v1; futuras versiones añaden funciones.
 // ============================================================================
-import { SCHEMA_VERSION, designSchema, type Design } from '../model'
+import { SCHEMA_VERSION, designSchema, uid, type Design } from '../model'
 
 type Migration = (d: any) => any
 
@@ -13,6 +13,40 @@ const migrations: Record<number, Migration> = {
   1: (d) => {
     const { inappType, ...meta } = d.meta ?? {}
     return { ...d, schemaVersion: 2, type: inappType ?? 'raspa-gana', meta }
+  },
+  // v2 → v3: el inapp estático pasa de lista plana {container, blocks[]} a
+  // estructura anidada {nodes[]}: los bloques que no son footer se agrupan en
+  // un contenedor (con el padding/gap/align que tenía el diseño), y cada footer
+  // se convierte en un nodo suelto. Los demás tipos solo suben de versión.
+  2: (d) => {
+    const out: any = { ...d, schemaVersion: 3 }
+    if (d.type === 'estatico') {
+      const c = d.container ?? { padding: 'contenedor-padding-centrado', gap: 'gap-lg', align: 'items-center' }
+      const nodes: any[] = []
+      let pending: any[] = []
+      const flush = () => {
+        if (pending.length) {
+          nodes.push({ id: uid(), role: 'container', padding: c.padding, gap: c.gap, align: c.align, children: pending })
+          pending = []
+        }
+      }
+      for (const b of d.blocks ?? []) {
+        if (b.kind === 'footer') {
+          flush()
+          nodes.push({ id: uid(), role: 'loose', block: b })
+        } else {
+          pending.push(b)
+        }
+      }
+      flush()
+      if (nodes.length === 0) {
+        nodes.push({ id: uid(), role: 'container', padding: c.padding, gap: c.gap, align: c.align, children: [] })
+      }
+      out.nodes = nodes
+      delete out.blocks
+      delete out.container
+    }
+    return out
   },
 }
 

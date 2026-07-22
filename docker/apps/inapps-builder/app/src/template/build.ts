@@ -53,6 +53,16 @@ export function buildDocument(d: Design, mode: BuildMode): string {
   const cintillo = d.cintillo ? '<div class="cintillo"></div>' : ''
   const close = d.closeButton ? '<a href="#" class="close" onclick="brazeBridge.closeMessage();return false;"></a>' : ''
 
+  // El contenido normalmente se envuelve en un contenedor de contenido único
+  // (`contenedor-padding-centrado`), pero un tipo con `rawContent` (el inapp
+  // estático) emite sus propios contenedores, así que su innerHtml va directo.
+  const contClass = def.containerClass?.(d) ?? 'contenedor-padding-centrado gap-lg'
+  const contentArea = def.rawContent
+    ? innerHtml
+    : `<div class="${contClass}">
+        ${innerHtml}
+      </div>`
+
   // En preview reescribimos las URLs de Braze del CSS (fuentes, fondos) al
   // proxy para que carguen same-origin y el PNG no salga con fuente fallback.
   const cssOut = mode === 'preview' ? masterCss.replaceAll(BRAZE_HOST, '/img-proxy') : masterCss
@@ -73,9 +83,7 @@ ${stub}
     <div class="contenedorinapp-flex"${bgSlot} style="--bg-image: ${bg};">
       <div class="${overlayClass(d)}"></div>
       ${cintillo}
-      <div class="contenedor-padding-centrado gap-lg">
-        ${innerHtml}
-      </div>
+      ${contentArea}
     </div>
     ${close}
   </div>

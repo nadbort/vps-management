@@ -129,3 +129,67 @@ Notas importantes (aprendidas generando los iconos de Raspa y Gana/Ruleta):
   escribir inline en el iframe se refleja en el panel (y viceversa).
 - Export HTML pegado en Braze (o abierto suelto) funciona igual que el preview.
 - Export PNG antes y después del estado "revelado" luce como el preview.
+
+---
+
+## Apéndice: tipos de CANVAS LIBRE (no plantilla fija) — el "Inapp estático"
+
+Los pasos de arriba asumen un tipo **plantilla fija** (Raspa y Gana, Ruleta:
+estructura predefinida con campos concretos). El **Inapp estático**
+(`src/types/estatico/`) es un patrón distinto — **canvas libre**: una lista
+ordenada de bloques arbitrarios que el usuario arrastra, reordena y edita.
+Si necesitas otro tipo así (o extender este), ten en cuenta:
+
+- **Catálogo, no fragmentos del master.** `estatico/catalog.ts` define cada
+  bloque (átomo/molécula/organismo) con sus `fields`, `defaults` y una función
+  `render(props, ctx)` que arma el HTML **concatenando clases**. Se usan
+  plantillas inline (derivadas de `DOCUMENTACION-COMPONENTES-INAPP.md` + los
+  fragmentos reales del master) en vez del motor por-selector porque:
+  1. los átomos (texto, imagen, ícono, spacer…) **no existen** como fragmentos
+     en el master, y
+  2. las **variaciones por clase** (tamaño/peso/alineación/color, familia de
+     imagen…) se modelan como campos `select` cuyo `value` ES la clase CSS — el
+     motor por-selector inyecta valores, no alterna clases. Por eso no toca
+     `manifests.js` ni `sync-master.mjs` (pero sí depende de que las clases del
+     catálogo existan en el CSS del master; sync-master ya valida las núcleo).
+- **Modelo (anidado):** `nodes: (ContainerNode | LooseNode)[]`. Un
+  `ContainerNode` (`role:'container'`, `padding/gap/align`, `children: Block[]`)
+  es un `contenedor-padding-*` que aloja componentes; un `LooseNode`
+  (`role:'loose'`, `block`) es un bloque independiente (hoy solo el footer,
+  ver `LOOSE_KINDS`). Regla de producto: **los componentes van dentro de un
+  contenedor; el footer es de nivel superior.** La selección (`selectedSlot`)
+  guarda el id de un contenedor, de un bloque, o `'bg'` (por eso `SlotId` se
+  relajó a `string`). `activeContainerId()` decide a qué contenedor cae un
+  componente al hacer clic. Paths de edición inline:
+  `nodes.<i>.children.<j>.props.<key>` y `nodes.<i>.block.props.<key>`.
+  Migración `v2→v3` en `migrations.ts` convierte el modelo plano anterior.
+- **Contenedor configurable:** `buildDocument` acepta un hook opcional
+  `REGISTRY[type].containerClass(d)` (default `contenedor-padding-centrado
+  gap-lg`); el estático lo usa para exponer padding/gap/alineación.
+- **DnD:** paleta = `useDraggable` (`data.type='palette'`); lista de capas =
+  filas `useDraggable`(handle)+`useDroppable` para reordenar sin
+  `@dnd-kit/sortable` (no está instalado). `App.tsx#onDragEnd` despacha por
+  `data.type` ('palette' → `addBlock`, 'layer' → `moveBlock`) antes del caso
+  de Raspa y Gana. Mutaciones de bloques en `store.ts`
+  (`addBlock/removeBlock/moveBlock/duplicateBlock`).
+- **Edición inline:** cada bloque estampa `data-slot=<id>` en su raíz y
+  `data-field="blocks.<i>.props.<key>" contenteditable` en los textos; el
+  `setByPath` genérico del store resuelve ese dot-path (con índice numérico).
+
+### Staging (importante — NO es el mismo destino que `npm run deploy`)
+
+`npm run deploy` publica a **producción** (`/root/inapps-builder-docker` →
+NPM → `inapps.testingnad.space`). El **staging** es un contenedor aparte,
+levantado **a mano** (el `docker-compose.yml` del dir NO lo describe):
+
+```bash
+# desde docker/apps/inapps-builder/  (build:docker NO corre sync-master —
+# los assets ya deben estar sincronizados en app/src/template/assets/)
+tar czf - --exclude=app/node_modules --exclude=app/dist --exclude=.env . \
+  | ssh hetzner-vps "mkdir -p /root/inapps-builder-test && tar xzf - -C /root/inapps-builder-test"
+ssh hetzner-vps "cd /root/inapps-builder-test \
+  && docker build -t inapps-builder-test:latest . \
+  && docker rm -f inapps-builder-test; \
+  docker run -d --name inapps-builder-test -p 8091:80 inapps-builder-test:latest"
+# Verificar: http://178.104.225.166:8091/
+```

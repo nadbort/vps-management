@@ -5,10 +5,24 @@
 import { create } from 'zustand'
 import { useStore as useZustandStore } from 'zustand'
 import { temporal } from 'zundo'
-import { createRaspaGanaDesign, findComponent, type Design } from '../model'
+import {
+  createRaspaGanaDesign,
+  createBlock,
+  createContainerNode,
+  createLooseFooter,
+  findComponent,
+  findChild,
+  activeContainerId,
+  isLooseKind,
+  uid,
+  type Design,
+} from '../model'
 import { saveDesign } from './persistence'
 
-export type SlotId = 'header' | 'deal' | 'cta' | 'legal' | 'bg' | 'scratch' | 'wheel' | 'result' | null
+// Slot seleccionado. Para Raspa y Gana / Ruleta es una etiqueta fija
+// ('header', 'deal', 'wheel'…); para el inapp estático es el id de un bloque
+// o 'container'. Se modela como string para admitir ambos casos.
+export type SlotId = string | null
 
 export type EditOrigin = 'panel' | 'iframe'
 
@@ -26,9 +40,23 @@ interface BuilderState {
   setFieldValue: (path: string, value: string, origin?: EditOrigin) => void
   setHeaderVariant: (id: string) => void
   setDealType: (id: string) => void
+  // --- Inapp estático (estructura anidada nodes[]) ---
+  addContainer: (padding?: string, atIndex?: number) => void
+  addLooseFooter: (atIndex?: number) => void
+  /** Añade un componente dentro de un contenedor (el activo si no se indica).
+   *  Devuelve false si no hay contenedor donde ponerlo. */
+  addComponent: (kind: string, containerId?: string, atIndex?: number) => boolean
+  removeNode: (nodeId: string) => void
+  moveNode: (fromIndex: number, toIndex: number) => void
+  removeChild: (blockId: string) => void
+  moveChild: (containerId: string, fromIndex: number, toIndex: number) => void
+  moveChildToContainer: (blockId: string, toContainerId: string, atIndex?: number) => void
+  duplicateChild: (blockId: string) => void
   replaceDesign: (d: Design, resetHistory?: boolean) => void
   newDesign: (d: Design) => void
 }
+
+const clampIdx = (i: number, len: number) => Math.max(0, Math.min(i, len))
 
 function clone<T>(v: T): T {
   return structuredClone(v)
@@ -99,6 +127,115 @@ export const useBuilder = create<BuilderState>()(
           d.deal.componentId = id
           ensureFields(d.deal)
         }),
+
+      addContainer: (padding, atIndex) => {
+        const node = createContainerNode(padding)
+        get().mutate((d) => {
+          if (d.type !== 'estatico') return
+          const i = atIndex ?? d.nodes.length
+          d.nodes.splice(clampIdx(i, d.nodes.length), 0, node)
+        })
+        set({ selectedSlot: node.id })
+      },
+
+      addLooseFooter: (atIndex) => {
+        const node = createLooseFooter()
+        get().mutate((d) => {
+          if (d.type !== 'estatico') return
+          const i = atIndex ?? d.nodes.length
+          d.nodes.splice(clampIdx(i, d.nodes.length), 0, node)
+        })
+        set({ selectedSlot: node.block.id })
+      },
+
+      addComponent: (kind, containerId, atIndex) => {
+        if (isLooseKind(kind)) {
+          get().addLooseFooter()
+          return true
+        }
+        const block = createBlock(kind)
+        let ok = false
+        get().mutate((d) => {
+          if (d.type !== 'estatico') return
+          const cid = containerId ?? activeContainerId(d, get().selectedSlot)
+          if (!cid) return
+          const node = d.nodes.find((n) => n.id === cid)
+          if (!node || node.role !== 'container') return
+          const i = atIndex ?? node.children.length
+          node.children.splice(clampIdx(i, node.children.length), 0, block)
+          ok = true
+        })
+        if (ok) set({ selectedSlot: block.id })
+        return ok
+      },
+
+      removeNode: (nodeId) => {
+        let removed: string[] = []
+        get().mutate((d) => {
+          if (d.type !== 'estatico') return
+          const n = d.nodes.find((x) => x.id === nodeId)
+          if (n) removed = n.role === 'container' ? [n.id, ...n.children.map((c) => c.id)] : [n.id, n.block.id]
+          d.nodes = d.nodes.filter((x) => x.id !== nodeId)
+        })
+        if (removed.includes(get().selectedSlot ?? '')) set({ selectedSlot: null })
+      },
+
+      moveNode: (fromIndex, toIndex) =>
+        get().mutate((d) => {
+          if (d.type !== 'estatico') return
+          if (fromIndex < 0 || fromIndex >= d.nodes.length) return
+          const [n] = d.nodes.splice(fromIndex, 1)
+          d.nodes.splice(clampIdx(toIndex, d.nodes.length), 0, n)
+        }),
+
+      removeChild: (blockId) => {
+        get().mutate((d) => {
+          if (d.type !== 'estatico') return
+          const loc = findChild(d, blockId)
+          if (!loc) return
+          const node = d.nodes[loc.containerIndex]
+          if (node.role === 'container') node.children.splice(loc.childIndex, 1)
+        })
+        if (get().selectedSlot === blockId) set({ selectedSlot: null })
+      },
+
+      moveChild: (containerId, fromIndex, toIndex) =>
+        get().mutate((d) => {
+          if (d.type !== 'estatico') return
+          const node = d.nodes.find((n) => n.id === containerId)
+          if (!node || node.role !== 'container') return
+          if (fromIndex < 0 || fromIndex >= node.children.length) return
+          const [b] = node.children.splice(fromIndex, 1)
+          node.children.splice(clampIdx(toIndex, node.children.length), 0, b)
+        }),
+
+      moveChildToContainer: (blockId, toContainerId, atIndex) =>
+        get().mutate((d) => {
+          if (d.type !== 'estatico') return
+          const loc = findChild(d, blockId)
+          const target = d.nodes.find((n) => n.id === toContainerId)
+          if (!loc || !target || target.role !== 'container') return
+          const source = d.nodes[loc.containerIndex]
+          if (source.role !== 'container') return
+          const [b] = source.children.splice(loc.childIndex, 1)
+          const i = atIndex ?? target.children.length
+          target.children.splice(clampIdx(i, target.children.length), 0, b)
+        }),
+
+      duplicateChild: (blockId) => {
+        let newId: string | null = null
+        get().mutate((d) => {
+          if (d.type !== 'estatico') return
+          const loc = findChild(d, blockId)
+          if (!loc) return
+          const node = d.nodes[loc.containerIndex]
+          if (node.role !== 'container') return
+          newId = uid()
+          const src = node.children[loc.childIndex]
+          node.children.splice(loc.childIndex + 1, 0, { ...src, id: newId, props: { ...src.props } })
+        })
+        if (newId) set({ selectedSlot: newId })
+      },
 
       replaceDesign: (d, resetHistory = true) => {
         set({ design: clone(d), selectedSlot: null })

@@ -7,10 +7,12 @@
 import { z } from 'zod'
 import { raspaGanaSchema, type RaspaDesign } from './types/raspaGana/model'
 import { ruletaSchema, type RuletaDesign } from './types/ruleta/model'
+import { estaticoSchema, type EstaticoDesign } from './types/estatico/model'
 
 export { SCHEMA_VERSION, uid } from './types/shared'
 export type { RaspaDesign } from './types/raspaGana/model'
 export type { RuletaDesign } from './types/ruleta/model'
+export type { EstaticoDesign, Block, EstaticoNode, ContainerNode, LooseNode } from './types/estatico/model'
 export {
   createRaspaGanaDesign,
   activeFields,
@@ -19,7 +21,20 @@ export {
   defaultFieldsFor,
 } from './types/raspaGana/model'
 export { createRuletaDesign } from './types/ruleta/model'
+export {
+  createEstaticoDesign,
+  createBlock,
+  createContainerNode,
+  createLooseFooter,
+  isContainer,
+  isLooseKind,
+  findNode,
+  findChild,
+  findBlock,
+  activeContainerId,
+  containerLabel,
+} from './types/estatico/model'
 
-export const designSchema = z.discriminatedUnion('type', [raspaGanaSchema, ruletaSchema])
-export type Design = RaspaDesign | RuletaDesign
+export const designSchema = z.discriminatedUnion('type', [raspaGanaSchema, ruletaSchema, estaticoSchema])
+export type Design = RaspaDesign | RuletaDesign | EstaticoDesign
 export type InappType = Design['type']

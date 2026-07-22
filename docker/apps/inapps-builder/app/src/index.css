@@ -80,6 +80,43 @@ button { font-family: inherit; }
 .lib-card.is-dragging { opacity: .5; }
 .lib-card-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); flex-shrink: 0; }
 
+/* --- Inapp estático: subsecciones de la paleta + lista de capas --- */
+.lib-subsection { margin-bottom: 10px; }
+.lib-subsection h4 {
+  font-size: 11px; text-transform: uppercase; letter-spacing: .04em;
+  color: var(--muted); margin: 0 0 6px; opacity: .8;
+}
+.layer-list { display: flex; flex-direction: column; gap: 4px; }
+.layer-row {
+  display: flex; align-items: center; gap: 6px;
+  background: var(--panel-2); border: 1px solid var(--border); color: var(--text);
+  border-radius: 8px; padding: 6px 8px; cursor: pointer; font-size: 13px;
+}
+.layer-row:hover { border-color: #3a4150; }
+.layer-row.is-active { border-color: var(--accent); background: #2a1c19; }
+.layer-row.is-drop { border-color: var(--accent); border-style: dashed; }
+.layer-row.is-dragging { opacity: .5; }
+.layer-handle { cursor: grab; color: var(--muted); font-size: 14px; line-height: 1; user-select: none; }
+.layer-label { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.layer-actions { display: flex; gap: 2px; flex-shrink: 0; }
+.layer-btn {
+  background: transparent; border: 0; color: var(--muted); cursor: pointer;
+  border-radius: 5px; padding: 2px 5px; font-size: 12px; line-height: 1;
+}
+.layer-btn:hover:not(:disabled) { background: #2a303c; color: #fff; }
+.layer-btn:disabled { opacity: .3; cursor: default; }
+.layer-btn-danger:hover:not(:disabled) { background: #3a1c1c; color: #ff6b52; }
+
+/* Árbol anidado: nodos de nivel superior (contenedores / footer) e hijos */
+.layer-node { display: flex; flex-direction: column; gap: 4px; }
+.layer-node-head { font-weight: 600; }
+.layer-children {
+  display: flex; flex-direction: column; gap: 4px;
+  margin-left: 12px; padding-left: 8px; border-left: 1px solid var(--border);
+}
+.layer-child { font-weight: 400; }
+.layer-empty { font-size: 11px; color: var(--muted); opacity: .7; margin: 2px 0 2px 2px; }
+
 .chip-grid { display: flex; flex-wrap: wrap; gap: 6px; }
 .chip {
   background: var(--panel-2); border: 1px solid var(--border); color: var(--text);
