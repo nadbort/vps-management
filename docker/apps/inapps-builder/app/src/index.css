@@ -133,6 +133,20 @@ button { font-family: inherit; }
 .input.mono { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px; }
 .check { display: flex; align-items: center; gap: 8px; font-size: 13px; margin: 8px 0; cursor: pointer; }
 
+/* --- RichText: editor WYSIWYG mínimo (formato por selección) --- */
+.rt-toolbar { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
+.rt-btn {
+  background: var(--panel-2); border: 1px solid var(--border); color: var(--text);
+  border-radius: 7px; padding: 5px 10px; cursor: pointer; font-size: 12px;
+}
+.rt-btn:hover { border-color: #3a4150; }
+.rt-btn-clear { color: var(--muted); }
+.rt-editor { min-height: 64px; white-space: pre-wrap; line-height: 1.4; cursor: text; }
+.rt-editor:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+.rt-editor .text-destacado { color: #ff8a65; }
+.rt-editor .text-tachado { text-decoration: line-through; opacity: .7; }
+.rt-hint { font-size: 11px; color: var(--muted); margin: 4px 0 0; opacity: .8; }
+
 /* --- Preview --- */
 .preview-stage {
   display: flex; align-items: center; justify-content: center; min-height: 0;

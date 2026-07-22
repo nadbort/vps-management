@@ -17,7 +17,11 @@ function ctxFor(block: Block, propsPath: string, mode: BuildMode): RenderCtx {
   return {
     mode,
     root: preview ? ` data-slot="${block.id}"` : '',
-    edit: (key) => (preview ? ` data-field="${propsPath}.${key}" contenteditable="plaintext-only"` : ''),
+    edit: (key, opts) => {
+      if (!preview) return ''
+      const mode2 = opts?.rich ? 'true' : 'plaintext-only'
+      return ` data-field="${propsPath}.${key}" contenteditable="${mode2}"`
+    },
     href: (value) => (preview ? '#' : value),
     img: (url) => proxied(url, mode),
   }

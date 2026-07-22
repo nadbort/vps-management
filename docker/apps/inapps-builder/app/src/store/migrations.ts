@@ -48,6 +48,31 @@ const migrations: Record<number, Migration> = {
     }
     return out
   },
+  // v3 → v4: el átomo "texto" del inapp estático deja el campo suelto `color`
+  // (un select que pintaba TODO el bloque) — ahora destacado/tachado se
+  // aplican a fragmentos de texto anidando un <span> dentro de `props.text`
+  // (edición WYSIWYG por selección, ver utils/richtext.ts). Se preserva el
+  // valor previo envolviendo el texto plano existente en ese <span>.
+  3: (d) => {
+    const out: any = { ...d, schemaVersion: 4 }
+    if (d.type === 'estatico') {
+      const escape = (s: string) =>
+        String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      const migrateBlock = (b: any) => {
+        if (b?.kind === 'texto' && b.props?.color) {
+          const cls = b.props.color
+          const text = b.props.text ?? ''
+          b.props = { ...b.props, text: cls ? `<span class="${cls}">${escape(text)}</span>` : text }
+          delete b.props.color
+        }
+      }
+      for (const n of out.nodes ?? []) {
+        if (n.role === 'container') n.children?.forEach(migrateBlock)
+        else if (n.role === 'loose') migrateBlock(n.block)
+      }
+    }
+    return out
+  },
 }
 
 export function migrate(raw: any): Design {

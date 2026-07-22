@@ -6,7 +6,7 @@
 //   - 'bg' → imagen de fondo de la tarjeta
 // ============================================================================
 import { useBuilder } from '../../store/store'
-import { Field, Text, Url, Area, BgEditor } from '../../components/inputs'
+import { Field, Text, Url, Area, BgEditor, RichText } from '../../components/inputs'
 import { CATALOG_BY_ID, type FieldSpec } from './catalog'
 import { findChild, containerLabel, type EstaticoDesign, type Block } from './model'
 
@@ -127,6 +127,8 @@ function BlockEditor({ block, propsPath }: { block: Block; propsPath: string }) 
             return <Area key={f.key} label={f.label} rows={4} value={value} onChange={(v) => setFieldValue(path(f.key), v)} />
           case 'html':
             return <Area key={f.key} label={f.label} rows={8} mono value={value} onChange={(v) => setFieldValue(path(f.key), v)} />
+          case 'richtext':
+            return <RichText key={f.key} label={f.label} value={value} onChange={(v) => setFieldValue(path(f.key), v)} />
           case 'select':
             return (
               <Field key={f.key} label={f.label}>

@@ -2,8 +2,9 @@
 // Inputs de formulario reutilizables por el panel de propiedades de
 // CUALQUIER tipo de inapp (Raspa y Gana, Ruleta, futuros tipos).
 // ============================================================================
-import type { ReactNode } from 'react'
+import { useEffect, useRef, type ReactNode } from 'react'
 import { useBuilder } from '../store/store'
+import { applyInlineClass, clearInlineFormatting, handleRichKeydown, handleRichPaste } from '../utils/richtext'
 
 export function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -52,6 +53,84 @@ export function Area({
         onChange={(e) => onChange(e.target.value)}
       />
     </Field>
+  )
+}
+
+const RICH_FORMATS: { cls: string; label: string }[] = [
+  { cls: 'text-destacado', label: 'Destacado' },
+  { cls: 'text-tachado', label: 'Tachado' },
+]
+
+/** Editor de texto WYSIWYG mínimo: selecciona una palabra o frase y aplica un
+ *  estilo con los botones (en vez de un select que pinta TODO el bloque). El
+ *  valor es HTML (con los <span> de formato ya insertados) — ver
+ *  types/estatico/catalog.ts (campo kind:'richtext') y utils/richtext.ts. */
+export function RichText({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
+  const ref = useRef<HTMLDivElement>(null)
+  const focused = useRef(false)
+
+  // Sincroniza el DOM del contenteditable con el valor externo, salvo
+  // mientras el usuario está escribiendo ahí mismo (perdería el cursor).
+  useEffect(() => {
+    const el = ref.current
+    if (el && !focused.current && el.innerHTML !== value) el.innerHTML = value
+  }, [value])
+
+  const commit = () => {
+    if (ref.current) onChange(ref.current.innerHTML)
+  }
+
+  const applyFormat = (cls: string) => {
+    const el = ref.current
+    if (!el) return
+    if (applyInlineClass(window, el, cls)) commit()
+  }
+
+  const clearFormat = () => {
+    const el = ref.current
+    if (!el) return
+    if (clearInlineFormatting(window, el)) commit()
+  }
+
+  return (
+    <div className="field">
+      <span className="field-label">{label}</span>
+      <div className="rt-toolbar">
+        {RICH_FORMATS.map((f) => (
+          <button
+            key={f.cls}
+            type="button"
+            className="rt-btn"
+            title={`Aplica "${f.label}" a la selección`}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => applyFormat(f.cls)}
+          >
+            {f.label}
+          </button>
+        ))}
+        <button
+          type="button"
+          className="rt-btn rt-btn-clear"
+          title="Quita el formato de la selección"
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={clearFormat}
+        >
+          Quitar formato
+        </button>
+      </div>
+      <div
+        ref={ref}
+        className="input rt-editor"
+        contentEditable
+        suppressContentEditableWarning
+        onFocus={() => (focused.current = true)}
+        onBlur={() => (focused.current = false)}
+        onInput={commit}
+        onKeyDown={(e) => handleRichKeydown(e.nativeEvent, document)}
+        onPaste={(e) => handleRichPaste(e.nativeEvent, document)}
+      />
+      <p className="rt-hint">Selecciona una palabra o frase y aplica un estilo.</p>
+    </div>
   )
 }
 

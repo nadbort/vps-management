@@ -30,6 +30,11 @@ export interface SelectOption {
 export type FieldSpec =
   | { key: string; label: string; kind: 'text' | 'textarea' | 'url' | 'href' | 'html' }
   | { key: string; label: string; kind: 'select'; options: SelectOption[] }
+  // 'richtext': como 'text', pero el valor es HTML (puede traer <span
+  // class="text-destacado|text-tachado"> anidados aplicados por selección
+  // desde un editor WYSIWYG — ver components/inputs.tsx#RichText). El bloque
+  // que lo use NO debe escapar el valor al renderizarlo (ver 'texto' abajo).
+  | { key: string; label: string; kind: 'richtext' }
 
 export type Props = Record<string, string>
 
@@ -39,8 +44,11 @@ export interface RenderCtx {
   mode: BuildMode
   /** Atributo `data-slot` del elemento raíz del bloque (solo en preview). */
   root: string
-  /** Atributos para un nodo de TEXTO editable inline (contenteditable). */
-  edit: (key: string) => string
+  /** Atributos para un nodo de TEXTO editable inline (contenteditable).
+   *  `rich: true` habilita contenteditable="true" (permite los <span> de
+   *  formato inyectados por selección) en vez de "plaintext-only" (que el
+   *  navegador aplanaría a texto plano en el primer tecleo). */
+  edit: (key: string, opts?: { rich?: boolean }) => string
   /** href real en export, '#' en preview (para no navegar dentro del iframe). */
   href: (value: string) => string
   /** URL de imagen proxiada en preview (CORS same-origin). */
@@ -86,12 +94,6 @@ const IMG_ALIGN: SelectOption[] = [
   { value: 'align-left', label: 'Izquierda' },
   { value: 'align-center', label: 'Centro' },
   { value: 'align-right', label: 'Derecha' },
-]
-
-const TEXT_COLOR: SelectOption[] = [
-  { value: '', label: 'Color base del tema' },
-  { value: 'text-destacado', label: 'Destacado (acento)' },
-  { value: 'text-tachado', label: 'Tachado (precio anterior)' },
 ]
 
 const IMG_FAMILY: SelectOption[] = [
@@ -198,15 +200,17 @@ export const CATALOG: BlockDef[] = [
     label: 'Texto',
     category: 'atomo',
     fields: [
-      { key: 'text', label: 'Texto', kind: 'textarea' },
+      { key: 'text', label: 'Texto', kind: 'richtext' },
       { key: 'size', label: 'Tamaño', kind: 'select', options: SIZE_TEXT },
       { key: 'weight', label: 'Peso', kind: 'select', options: WEIGHT },
       { key: 'align', label: 'Alineación', kind: 'select', options: ALIGN },
-      { key: 'color', label: 'Color', kind: 'select', options: TEXT_COLOR },
     ],
-    defaults: { text: 'Escribe tu texto aquí', size: 'text-h2', weight: 'bold', align: 'align-center', color: '' },
+    defaults: { text: 'Escribe tu texto aquí', size: 'text-h2', weight: 'bold', align: 'align-center' },
+    // p.text es HTML de confianza (viene del editor WYSIWYG o de un
+    // contenteditable rich, nunca de tecleo directo sin pasar por el DOM) —
+    // NO se escapa, a diferencia del resto de bloques que usan texto plano.
     render: (p, ctx) =>
-      `<span class="${cls(p.size, p.weight, p.align, p.color)}"${ctx.root}${ctx.edit('text')}>${escHtml(p.text)}</span>`,
+      `<span class="${cls(p.size, p.weight, p.align)}"${ctx.root}${ctx.edit('text', { rich: true })}>${p.text ?? ''}</span>`,
   },
   {
     id: 'imagen',
