@@ -141,10 +141,18 @@ button { font-family: inherit; }
 }
 .rt-btn:hover { border-color: #3a4150; }
 .rt-btn-clear { color: var(--muted); }
+.rt-sep { width: 1px; align-self: stretch; background: var(--border); margin: 2px 2px; }
 .rt-editor { min-height: 64px; white-space: pre-wrap; line-height: 1.4; cursor: text; }
 .rt-editor:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
 .rt-editor .text-destacado { color: #ff8a65; }
 .rt-editor .text-tachado { text-decoration: line-through; opacity: .7; }
+/* Aproximación visual del peso: el master usa font-family por peso (fuentes
+   propias no cargadas fuera del preview), aquí solo se aproxima con
+   font-weight para dar feedback de cuál porción quedó marcada. */
+.rt-editor .regular { font-weight: 400; }
+.rt-editor .medium { font-weight: 500; }
+.rt-editor .bold { font-weight: 700; }
+.rt-editor .heavy { font-weight: 800; }
 .rt-hint { font-size: 11px; color: var(--muted); margin: 4px 0 0; opacity: .8; }
 
 /* --- Preview --- */

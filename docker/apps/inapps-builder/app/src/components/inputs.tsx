@@ -61,6 +61,16 @@ const RICH_FORMATS: { cls: string; label: string }[] = [
   { cls: 'text-tachado', label: 'Tachado' },
 ]
 
+// Mismas clases que el select "Peso" (whole-block) del átomo Texto — aquí se
+// aplican a la selección en vez de a todo el bloque. Nombres de clase deben
+// coincidir con `WEIGHT` en types/estatico/catalog.ts.
+const RICH_WEIGHTS: { cls: string; label: string }[] = [
+  { cls: 'regular', label: 'Regular' },
+  { cls: 'medium', label: 'Medium' },
+  { cls: 'bold', label: 'Bold' },
+  { cls: 'heavy', label: 'Heavy' },
+]
+
 /** Editor de texto WYSIWYG mínimo: selecciona una palabra o frase y aplica un
  *  estilo con los botones (en vez de un select que pinta TODO el bloque). El
  *  valor es HTML (con los <span> de formato ya insertados) — ver
@@ -108,6 +118,20 @@ export function RichText({ label, value, onChange }: { label: string; value: str
             {f.label}
           </button>
         ))}
+        <span className="rt-sep" />
+        {RICH_WEIGHTS.map((f) => (
+          <button
+            key={f.cls}
+            type="button"
+            className="rt-btn"
+            title={`Aplica el peso "${f.label}" a la selección`}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => applyFormat(f.cls)}
+          >
+            {f.label}
+          </button>
+        ))}
+        <span className="rt-sep" />
         <button
           type="button"
           className="rt-btn rt-btn-clear"
@@ -129,7 +153,7 @@ export function RichText({ label, value, onChange }: { label: string; value: str
         onKeyDown={(e) => handleRichKeydown(e.nativeEvent, document)}
         onPaste={(e) => handleRichPaste(e.nativeEvent, document)}
       />
-      <p className="rt-hint">Selecciona una palabra o frase y aplica un estilo.</p>
+      <p className="rt-hint">Selecciona una palabra o frase y aplica un estilo o un peso.</p>
     </div>
   )
 }
