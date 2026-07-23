@@ -14,7 +14,7 @@ import { DesignsModal } from './components/DesignsModal'
 import { Dashboard } from './components/Dashboard'
 import { useBuilder, useTemporal } from './store/store'
 import { useUI } from './store/ui'
-import { findChild } from './model'
+import { locateBlock, parentIdOf } from './model'
 import { listDesigns, loadDesign } from './store/persistence'
 
 export default function App() {
@@ -98,18 +98,19 @@ export default function App() {
         return i >= 0 ? i : undefined
       }
       if (overData?.drop === 'child') {
-        const loc = findChild(design, overData.blockId)
-        return loc ? loc.containerIndex : undefined
+        return locateBlock(design, overData.blockId)?.nodeIndex
       }
       return undefined
     }
 
-    // Contenedor destino para un componente según el 'over'.
+    // Contenedor O bloque-grupo destino para un componente según el 'over'.
     const containerFromOver = (): string | null => {
-      if (overData?.drop === 'node' && overData.role === 'container') return overData.nodeId as string
+      if (overData?.drop === 'node' && (overData.role === 'container' || overData.role === 'group')) {
+        return overData.nodeId as string
+      }
       if (overData?.drop === 'child') {
-        const loc = findChild(design, overData.blockId)
-        return loc ? nodes[loc.containerIndex].id : null
+        const loc = locateBlock(design, overData.blockId)
+        return loc ? parentIdOf(design, loc) : null
       }
       return null
     }
@@ -122,7 +123,7 @@ export default function App() {
         addLooseFooter(nodeInsertIndex())
         return
       case 'palette-component':
-        // Contenedor bajo el cursor, o el activo (preview/sin destino explícito).
+        // Contenedor/grupo bajo el cursor, o el activo (preview/sin destino explícito).
         addComponent(data.kind, containerFromOver() ?? undefined)
         return
       case 'layer-node':
@@ -134,15 +135,19 @@ export default function App() {
         return
       case 'layer-child': {
         if (overData?.drop === 'child') {
-          const src = findChild(design, data.id)
-          const tgt = findChild(design, overData.blockId)
+          const src = locateBlock(design, data.id)
+          const tgt = locateBlock(design, overData.blockId)
           if (!src || !tgt) return
-          if (src.containerIndex === tgt.containerIndex) {
-            moveChild(nodes[tgt.containerIndex].id, src.childIndex, tgt.childIndex)
-          } else {
-            moveChildToContainer(data.id, nodes[tgt.containerIndex].id, tgt.childIndex)
+          const srcParent = parentIdOf(design, src)
+          const tgtParent = parentIdOf(design, tgt)
+          const srcIndex = src.path[src.path.length - 1]
+          const tgtIndex = tgt.path[tgt.path.length - 1]
+          if (srcParent && tgtParent && srcParent === tgtParent) {
+            moveChild(srcParent, srcIndex, tgtIndex)
+          } else if (tgtParent) {
+            moveChildToContainer(data.id, tgtParent, tgtIndex)
           }
-        } else if (overData?.drop === 'node' && overData.role === 'container') {
+        } else if (overData?.drop === 'node' && (overData.role === 'container' || overData.role === 'group')) {
           moveChildToContainer(data.id, overData.nodeId)
         }
         return

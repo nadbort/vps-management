@@ -61,7 +61,15 @@ export interface BlockDef {
   category: BlockCategory
   fields: FieldSpec[]
   defaults: Props
-  render: (p: Props, ctx: RenderCtx) => string
+  /** Marca este bloque como "grupo": aloja sus propios `children` (otros
+   *  bloques del catálogo) en vez de (o además de) props simples — ver
+   *  `text-group` abajo. El motor de render (render.ts) recorre `children`
+   *  recursivamente y pasa el HTML ya armado como tercer argumento. */
+  isGroup?: boolean
+  /** Si `isGroup`, qué `kind`s se pueden soltar dentro (whitelist). Sin esta
+   *  lista, un grupo aceptaría cualquier cosa — como un contenedor. */
+  allowedChildKinds?: string[]
+  render: (p: Props, ctx: RenderCtx, childrenHtml?: string) => string
 }
 
 // --- Opciones reutilizables (los `value` son clases CSS del master) ---------
@@ -155,6 +163,16 @@ const GRID_COLS: SelectOption[] = [
   { value: 'grilla-3-cols', label: '3 columnas' },
   { value: 'grilla-4-cols', label: '4 columnas' },
 ]
+
+const TEXT_GROUP_GAP: SelectOption[] = [
+  { value: 'gap-xs', label: 'XS (2vw)' },
+  { value: 'gap-sm', label: 'SM (3vw)' },
+  { value: 'gap-md', label: 'MD (4vw)' },
+  { value: 'gap-lg', label: 'LG (6vw)' },
+]
+
+/** Kinds que puede alojar la molécula "Grupo de texto" — ver `text-group`. */
+export const TEXT_GROUP_ALLOWED_KINDS = ['logo', 'texto', 'tag']
 
 export const CTA_STYLE: SelectOption[] = [
   { value: 'cta-default', label: 'Default (verde / auto)' },
@@ -288,6 +306,17 @@ export const CATALOG: BlockDef[] = [
   },
 
   // ----------------------------- MOLÉCULAS ----------------------------------
+  {
+    id: 'text-group',
+    label: 'Grupo de texto (título)',
+    category: 'molecula',
+    isGroup: true,
+    allowedChildKinds: TEXT_GROUP_ALLOWED_KINDS,
+    fields: [{ key: 'gap', label: 'Espacio entre elementos', kind: 'select', options: TEXT_GROUP_GAP }],
+    defaults: { gap: 'gap-md' },
+    render: (p, ctx, childrenHtml) =>
+      `<div class="${cls('text-group', p.gap || 'gap-md')}"${ctx.root}>${childrenHtml ?? ''}</div>`,
+  },
   {
     id: 'header-texto',
     label: 'Header (antetítulo + título)',

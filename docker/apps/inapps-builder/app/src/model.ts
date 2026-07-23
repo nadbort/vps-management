@@ -12,7 +12,7 @@ import { estaticoSchema, type EstaticoDesign } from './types/estatico/model'
 export { SCHEMA_VERSION, uid } from './types/shared'
 export type { RaspaDesign } from './types/raspaGana/model'
 export type { RuletaDesign } from './types/ruleta/model'
-export type { EstaticoDesign, Block, EstaticoNode, ContainerNode, LooseNode } from './types/estatico/model'
+export type { EstaticoDesign, Block, EstaticoNode, ContainerNode, LooseNode, BlockLocation } from './types/estatico/model'
 export {
   createRaspaGanaDesign,
   activeFields,
@@ -28,8 +28,12 @@ export {
   createLooseFooter,
   isContainer,
   isLooseKind,
+  isKindAllowedIn,
   findNode,
-  findChild,
+  locateBlock,
+  childrenArrayAt,
+  findChildrenArray,
+  parentIdOf,
   findBlock,
   activeContainerId,
   containerLabel,

@@ -2,7 +2,7 @@ import type { MouseEvent, ReactNode } from 'react'
 import { useDraggable, useDroppable } from '@dnd-kit/core'
 import { useBuilder } from '../store/store'
 import { useUI } from '../store/ui'
-import { componentsOfKind, containerLabel, type Design, type RaspaDesign, type EstaticoDesign, type ContainerNode } from '../model'
+import { componentsOfKind, containerLabel, type Design, type RaspaDesign, type EstaticoDesign, type Block } from '../model'
 import { MASTER_META } from '../template/build'
 import {
   LAYOUTS,
@@ -130,7 +130,9 @@ function EstaticoPalette() {
   const toast = useUI((s) => s.toast)
 
   const addComp = (kind: string) => {
-    if (!addComponent(kind)) toast('Agrega o selecciona un contenedor primero', 'err')
+    if (!addComponent(kind)) {
+      toast('No se pudo agregar aquí: agrega/selecciona un contenedor, o revisa que el grupo lo permita', 'err')
+    }
   }
 
   return (
@@ -221,43 +223,77 @@ function RowActions({
   )
 }
 
-function ChildRow({ container, childIndex }: { container: ContainerNode; childIndex: number }) {
-  const block = container.children[childIndex]
+/** Fila de un bloque hijo, a cualquier profundidad: un átomo/molécula/organismo
+ *  normal, o un bloque-GRUPO (p.ej. "Grupo de texto") que a su vez muestra sus
+ *  propios hijos anidados debajo. `parentId` es el contenedor o grupo dueño
+ *  de este array de hijos (lo que reciben moveChild/RowActions). */
+function BlockRow({
+  block,
+  parentId,
+  index,
+  siblingsLength,
+}: {
+  block: Block
+  parentId: string
+  index: number
+  siblingsLength: number
+}) {
   const selectedSlot = useBuilder((s) => s.selectedSlot)
   const select = useBuilder((s) => s.select)
   const moveChild = useBuilder((s) => s.moveChild)
   const removeChild = useBuilder((s) => s.removeChild)
   const duplicateChild = useBuilder((s) => s.duplicateChild)
   const def = CATALOG_BY_ID[block.kind]
+  const isGroup = !!def?.isGroup
 
   const drag = useDraggable({ id: `child-drag-${block.id}`, data: { type: 'layer-child', id: block.id } })
-  const drop = useDroppable({ id: `child-drop-${block.id}`, data: { drop: 'child', blockId: block.id } })
+  // Un grupo es droppable como "entra en este grupo" (igual que un
+  // contenedor); un bloque normal es droppable como "al lado de este bloque".
+  const drop = useDroppable(
+    isGroup
+      ? { id: `node-drop-${block.id}`, data: { drop: 'node', nodeId: block.id, role: 'group' } }
+      : { id: `child-drop-${block.id}`, data: { drop: 'child', blockId: block.id } },
+  )
 
   return (
-    <div
-      ref={drop.setNodeRef}
-      className={`layer-row layer-child${selectedSlot === block.id ? ' is-active' : ''}${drop.isOver ? ' is-drop' : ''}${drag.isDragging ? ' is-dragging' : ''}`}
-      onClick={() => select(block.id)}
-    >
-      <span
-        ref={drag.setNodeRef}
-        {...drag.listeners}
-        {...drag.attributes}
-        className="layer-handle"
-        title="Arrastra para reordenar o mover a otro contenedor"
-        onClick={(e) => e.stopPropagation()}
+    <div className="layer-node">
+      <div
+        ref={drop.setNodeRef}
+        className={`layer-row layer-child${isGroup ? ' layer-node-head' : ''}${selectedSlot === block.id ? ' is-active' : ''}${drop.isOver ? ' is-drop' : ''}${drag.isDragging ? ' is-dragging' : ''}`}
+        onClick={() => select(block.id)}
       >
-        ⠿
-      </span>
-      <span className="layer-label">{def?.label ?? block.kind}</span>
-      <RowActions
-        upDisabled={childIndex === 0}
-        downDisabled={childIndex === container.children.length - 1}
-        onUp={() => moveChild(container.id, childIndex, childIndex - 1)}
-        onDown={() => moveChild(container.id, childIndex, childIndex + 1)}
-        onDup={() => duplicateChild(block.id)}
-        onDelete={() => removeChild(block.id)}
-      />
+        <span
+          ref={drag.setNodeRef}
+          {...drag.listeners}
+          {...drag.attributes}
+          className="layer-handle"
+          title="Arrastra para reordenar o mover a otro contenedor/grupo"
+          onClick={(e) => e.stopPropagation()}
+        >
+          ⠿
+        </span>
+        <span className="layer-label">{def?.label ?? block.kind}</span>
+        <RowActions
+          upDisabled={index === 0}
+          downDisabled={index === siblingsLength - 1}
+          onUp={() => moveChild(parentId, index, index - 1)}
+          onDown={() => moveChild(parentId, index, index + 1)}
+          onDup={() => duplicateChild(block.id)}
+          onDelete={() => removeChild(block.id)}
+        />
+      </div>
+
+      {isGroup && (
+        <div className="layer-children">
+          {(block.children ?? []).length === 0 ? (
+            <p className="layer-empty">Vacío — arrastra o añade átomos.</p>
+          ) : (
+            block.children!.map((c, j) => (
+              <BlockRow key={c.id} block={c} parentId={block.id} index={j} siblingsLength={block.children!.length} />
+            ))
+          )}
+        </div>
+      )}
     </div>
   )
 }
@@ -312,7 +348,9 @@ function NodeRow({ design, index }: { design: EstaticoDesign; index: number }) {
           {node.children.length === 0 ? (
             <p className="layer-empty">Vacío — arrastra o añade componentes.</p>
           ) : (
-            node.children.map((c, j) => <ChildRow key={c.id} container={node} childIndex={j} />)
+            node.children.map((c, j) => (
+              <BlockRow key={c.id} block={c} parentId={node.id} index={j} siblingsLength={node.children.length} />
+            ))
           )}
         </div>
       )}

@@ -8,7 +8,7 @@
 import { useBuilder } from '../../store/store'
 import { Field, Text, Url, Area, BgEditor, RichText } from '../../components/inputs'
 import { CATALOG_BY_ID, type FieldSpec } from './catalog'
-import { findChild, containerLabel, type EstaticoDesign, type Block } from './model'
+import { locateBlock, childrenArrayAt, containerLabel, type EstaticoDesign, type Block } from './model'
 
 const PADDING_OPTS = [
   { value: 'contenedor-padding-centrado', label: 'Centrado (padding lados)' },
@@ -55,7 +55,7 @@ export function EstaticoProperties({ design }: { design: EstaticoDesign }) {
 
   // Resolver qué está seleccionado.
   const containerNode = design.nodes.find((n) => n.id === selectedSlot && n.role === 'container')
-  const childLoc = selectedSlot && !containerNode ? findChild(design, selectedSlot) : null
+  const loc = selectedSlot && !containerNode ? locateBlock(design, selectedSlot) : null
   const looseNode = design.nodes.find((n) => n.role === 'loose' && n.block.id === selectedSlot)
 
   let body: JSX.Element
@@ -63,14 +63,13 @@ export function EstaticoProperties({ design }: { design: EstaticoDesign }) {
     body = <BgEditor design={design} />
   } else if (containerNode && containerNode.role === 'container') {
     body = <ContainerEditor containerId={containerNode.id} />
-  } else if (childLoc) {
-    const container = design.nodes[childLoc.containerIndex]
-    const block = container.role === 'container' ? container.children[childLoc.childIndex] : null
-    body = block ? (
-      <BlockEditor block={block} propsPath={`nodes.${childLoc.containerIndex}.children.${childLoc.childIndex}.props`} />
-    ) : (
-      <NoSelection />
-    )
+  } else if (loc) {
+    const at = childrenArrayAt(design, loc)
+    const block = at?.arr[at.index] ?? null
+    // Path del bloque (sin `.props` final) a cualquier profundidad:
+    // nodes.<i>.children.<j> o, anidado, nodes.<i>.children.<j>.children.<k>.
+    const blockPath = `nodes.${loc.nodeIndex}.${loc.path.map((idx) => `children.${idx}`).join('.')}`
+    body = block ? <BlockEditor block={block} propsPath={`${blockPath}.props`} /> : <NoSelection />
   } else if (looseNode && looseNode.role === 'loose') {
     const i = design.nodes.indexOf(looseNode)
     body = <BlockEditor block={looseNode.block} propsPath={`nodes.${i}.block.props`} />

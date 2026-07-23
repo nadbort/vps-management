@@ -152,29 +152,52 @@ Si necesitas otro tipo así (o extender este), ten en cuenta:
      motor por-selector inyecta valores, no alterna clases. Por eso no toca
      `manifests.js` ni `sync-master.mjs` (pero sí depende de que las clases del
      catálogo existan en el CSS del master; sync-master ya valida las núcleo).
-- **Modelo (anidado):** `nodes: (ContainerNode | LooseNode)[]`. Un
-  `ContainerNode` (`role:'container'`, `padding/gap/align`, `children: Block[]`)
-  es un `contenedor-padding-*` que aloja componentes; un `LooseNode`
-  (`role:'loose'`, `block`) es un bloque independiente (hoy solo el footer,
-  ver `LOOSE_KINDS`). Regla de producto: **los componentes van dentro de un
-  contenedor; el footer es de nivel superior.** La selección (`selectedSlot`)
-  guarda el id de un contenedor, de un bloque, o `'bg'` (por eso `SlotId` se
-  relajó a `string`). `activeContainerId()` decide a qué contenedor cae un
-  componente al hacer clic. Paths de edición inline:
-  `nodes.<i>.children.<j>.props.<key>` y `nodes.<i>.block.props.<key>`.
-  Migración `v2→v3` en `migrations.ts` convierte el modelo plano anterior.
+- **Modelo (anidado, con bloques-grupo):** `nodes: (ContainerNode | LooseNode)[]`.
+  Un `ContainerNode` (`role:'container'`, `padding/gap/align`,
+  `children: Block[]`) es un `contenedor-padding-*` que aloja componentes; un
+  `LooseNode` (`role:'loose'`, `block`) es un bloque independiente (hoy solo el
+  footer, ver `LOOSE_KINDS`). Regla de producto: **los componentes van dentro
+  de un contenedor; el footer es de nivel superior.**
+  Un `Block` es a su vez **recursivo**: puede traer sus propios
+  `children?: Block[]` si su definición del catálogo marca `isGroup: true`
+  (p.ej. la molécula `text-group`, que además restringe qué `kind`s admite via
+  `allowedChildKinds` — ver `isKindAllowedIn()`). Esto da un tercer nivel:
+  contenedor → grupo → átomos. Todo el código que ubica/mueve bloques usa
+  helpers que funcionan a **cualquier profundidad**, no solo "hijo directo de
+  un contenedor": `locateBlock(d, id)` → `{nodeIndex, path: number[]}` (path
+  es la cadena de índices bajando por `children`, largo 1 = hijo directo, largo
+  2 = nieto dentro de un grupo, etc.); `childrenArrayAt(d, loc)` → el array
+  mutable + índice donde vive; `findChildrenArray(d, parentId)` → el array de
+  hijos de un contenedor **o** de un bloque-grupo por su id (mismo helper para
+  ambos casos); `parentIdOf(d, loc)` → el id del padre inmediato.
+  La selección (`selectedSlot`) guarda el id de un contenedor, de un bloque (a
+  cualquier profundidad), o `'bg'` (por eso `SlotId` se relajó a `string`).
+  `activeContainerId()` decide dónde cae un componente nuevo al hacer clic: si
+  el bloque seleccionado es él mismo un grupo, cae ahí dentro; si no, cae en su
+  padre inmediato. Paths de edición inline se arman igual, con un segmento
+  `.children.<k>` extra por cada nivel de anidamiento
+  (`nodes.<i>.children.<j>.children.<k>.props.<key>`).
+  Migración `v2→v3` en `migrations.ts` convierte el modelo plano anterior a
+  esta estructura (sin bloques-grupo aún en ese momento).
 - **Contenedor configurable:** `buildDocument` acepta un hook opcional
   `REGISTRY[type].containerClass(d)` (default `contenedor-padding-centrado
   gap-lg`); el estático lo usa para exponer padding/gap/alineación.
-- **DnD:** paleta = `useDraggable` (`data.type='palette'`); lista de capas =
-  filas `useDraggable`(handle)+`useDroppable` para reordenar sin
-  `@dnd-kit/sortable` (no está instalado). `App.tsx#onDragEnd` despacha por
-  `data.type` ('palette' → `addBlock`, 'layer' → `moveBlock`) antes del caso
-  de Raspa y Gana. Mutaciones de bloques en `store.ts`
-  (`addBlock/removeBlock/moveBlock/duplicateBlock`).
+- **DnD:** paleta = `useDraggable` (`data.type='palette-*'`); lista de capas =
+  filas `useDraggable` (handle) + `useDroppable` para reordenar sin
+  `@dnd-kit/sortable` (no está instalado). Un bloque-grupo es droppable como
+  `{drop:'node', role:'group'}` (= "entra en este grupo", igual que un
+  contenedor) además de arrastrable como cualquier hijo — ver `BlockRow` en
+  `LibraryPanel.tsx`, que se llama a sí mismo recursivamente para pintar los
+  hijos de un grupo. `App.tsx#onDragEnd` resuelve el padre real con
+  `locateBlock`/`parentIdOf` (no asume "el contenedor de nivel superior").
+  Mutaciones en `store.ts`: `addComponent/removeChild/moveChild/
+  duplicateChild/moveChildToContainer`, todas generalizadas sobre
+  contenedor-o-grupo; `duplicateChild` clona profundo (`deepCloneBlock`) para
+  que un grupo duplicado no comparta ids con sus hijos originales.
 - **Edición inline:** cada bloque estampa `data-slot=<id>` en su raíz y
-  `data-field="blocks.<i>.props.<key>" contenteditable` en los textos; el
-  `setByPath` genérico del store resuelve ese dot-path (con índice numérico).
+  `data-field="<blockPath>.props.<key>" contenteditable` en los textos; el
+  `setByPath` genérico del store resuelve ese dot-path (con índice numérico),
+  a cualquier profundidad.
 
 ### Staging (importante — NO es el mismo destino que `npm run deploy`)
 

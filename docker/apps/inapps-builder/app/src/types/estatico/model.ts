@@ -1,25 +1,42 @@
 // ============================================================================
 // Modelo de datos del tipo de inapp "Inapp estático" (canvas libre ANIDADO).
 // ----------------------------------------------------------------------------
-// Estructura (iteración 2): el canvas es una lista ORDENADA de NODOS de nivel
-// superior. Un nodo es:
+// Estructura: el canvas es una lista ORDENADA de NODOS de nivel superior. Un
+// nodo es:
 //   - un CONTENEDOR (`contenedor-padding-*` con gap/align propios) que aloja
 //     una lista de bloques hijos (átomos/moléculas/organismos, MENOS footer), o
 //   - un bloque SUELTO independiente de los contenedores (hoy solo el footer).
 //
 // Los componentes NO se sueltan directo en la tarjeta: primero se arrastra un
 // contenedor y dentro de él se agregan. El footer sí es independiente.
+//
+// Un BLOQUE puede a su vez tener sus propios `children` (p.ej. la molécula
+// "Grupo de texto" — ver catalog.ts, `isGroup`/`allowedChildKinds`), lo que da
+// un tercer nivel de anidamiento: contenedor → grupo → átomos. `Block` es por
+// eso un tipo RECURSIVO (`children` opcional); las funciones de localización
+// (`locateBlock`/`childrenArrayAt`/`findChildrenArray`) están escritas para
+// cualquier profundidad, no solo "hijo directo de un contenedor".
 // ============================================================================
 import { z } from 'zod'
 import { baseFields, baseDesignFields, uid } from '../shared'
 import { CATALOG_BY_ID } from './catalog'
 
-export const blockSchema = z.object({
-  id: z.string(),
-  kind: z.string(),
-  props: z.record(z.string()),
-})
-export type Block = z.infer<typeof blockSchema>
+export interface Block {
+  id: string
+  kind: string
+  props: Record<string, string>
+  /** Solo presente en bloques "grupo" (ver `BlockDef.isGroup`). */
+  children?: Block[]
+}
+
+export const blockSchema: z.ZodType<Block> = z.lazy(() =>
+  z.object({
+    id: z.string(),
+    kind: z.string(),
+    props: z.record(z.string()),
+    children: z.array(blockSchema).optional(),
+  }),
+)
 
 export const containerNodeSchema = z.object({
   id: z.string(),
@@ -54,11 +71,24 @@ export function isLooseKind(kind: string): boolean {
   return LOOSE_KINDS.includes(kind)
 }
 
+/** ¿Este kind puede agregarse dentro del bloque `parentKind`? Los contenedores
+ *  (parentKind == null) aceptan cualquier cosa menos footer; un bloque grupo
+ *  (p.ej. text-group) solo lo que liste en `allowedChildKinds`. */
+export function isKindAllowedIn(kind: string, parentKind: string | null): boolean {
+  if (isLooseKind(kind)) return false
+  if (!parentKind) return true
+  const parentDef = CATALOG_BY_ID[parentKind]
+  if (!parentDef?.isGroup) return true
+  return !parentDef.allowedChildKinds || parentDef.allowedChildKinds.includes(kind)
+}
+
 // --- Constructores ----------------------------------------------------------
 
 export function createBlock(kind: string): Block {
   const def = CATALOG_BY_ID[kind]
-  return { id: uid(), kind, props: def ? { ...def.defaults } : {} }
+  const block: Block = { id: uid(), kind, props: def ? { ...def.defaults } : {} }
+  if (def?.isGroup) block.children = []
+  return block
 }
 
 export function createContainerNode(padding = 'contenedor-padding-centrado'): ContainerNode {
@@ -94,41 +124,110 @@ export function findNode(d: EstaticoDesign, id: string): { node: EstaticoNode; i
   return index >= 0 ? { node: d.nodes[index], index } : null
 }
 
-/** Localiza un bloque HIJO (dentro de un contenedor) por su id. */
-export function findChild(
-  d: EstaticoDesign,
-  blockId: string,
-): { containerIndex: number; childIndex: number } | null {
-  for (let i = 0; i < d.nodes.length; i++) {
-    const n = d.nodes[i]
-    if (n.role !== 'container') continue
-    const j = n.children.findIndex((b) => b.id === blockId)
-    if (j >= 0) return { containerIndex: i, childIndex: j }
-  }
-  return null
+/** Ubicación de un bloque dentro de un contenedor: el índice del nodo de nivel
+ *  superior que lo contiene, y la secuencia de índices para llegar a él
+ *  bajando por `children` (longitud 1 = hijo directo del contenedor,
+ *  longitud 2 = hijo de un grupo anidado dentro del contenedor, etc.). */
+export interface BlockLocation {
+  nodeIndex: number
+  path: number[]
 }
 
-/** Cualquier bloque por id: hijo de contenedor o bloque suelto (footer). */
-export function findBlock(d: EstaticoDesign, blockId: string): Block | null {
-  for (const n of d.nodes) {
-    if (n.role === 'container') {
-      const b = n.children.find((c) => c.id === blockId)
-      if (b) return b
-    } else if (n.block.id === blockId) {
-      return n.block
+function locatePath(blocks: Block[], blockId: string, prefix: number[]): number[] | null {
+  for (let i = 0; i < blocks.length; i++) {
+    if (blocks[i].id === blockId) return [...prefix, i]
+    if (blocks[i].children) {
+      const found = locatePath(blocks[i].children!, blockId, [...prefix, i])
+      if (found) return found
     }
   }
   return null
 }
 
-/** Contenedor "activo" donde caen los componentes al hacer clic: el
- *  seleccionado, el que contiene al bloque seleccionado, o el último. */
+/** Localiza un bloque (a cualquier profundidad dentro de un contenedor, sea
+ *  hijo directo o hijo de un grupo anidado) por su id. */
+export function locateBlock(d: EstaticoDesign, blockId: string): BlockLocation | null {
+  for (let i = 0; i < d.nodes.length; i++) {
+    const n = d.nodes[i]
+    if (n.role !== 'container') continue
+    const path = locatePath(n.children, blockId, [])
+    if (path) return { nodeIndex: i, path }
+  }
+  return null
+}
+
+/** Array de `children` (referencia real, mutable) donde vive el bloque en esa
+ *  ubicación, y su índice dentro de ese array. */
+export function childrenArrayAt(d: EstaticoDesign, loc: BlockLocation): { arr: Block[]; index: number } | null {
+  const node = d.nodes[loc.nodeIndex]
+  if (!node || node.role !== 'container') return null
+  let arr: Block[] = node.children
+  for (let i = 0; i < loc.path.length - 1; i++) {
+    const b = arr[loc.path[i]]
+    if (!b?.children) return null
+    arr = b.children
+  }
+  const index = loc.path[loc.path.length - 1]
+  return { arr, index }
+}
+
+/** El array de `children` (referencia real, mutable) de un contenedor o de un
+ *  bloque-grupo por su id — funciona igual para ambos casos, ya que un
+ *  contenedor y un grupo son, a estos efectos, "algo que tiene hijos". */
+export function findChildrenArray(d: EstaticoDesign, parentId: string): Block[] | null {
+  for (let i = 0; i < d.nodes.length; i++) {
+    const n = d.nodes[i]
+    if (n.role !== 'container') continue
+    if (n.id === parentId) return n.children
+    const path = locatePath(n.children, parentId, [])
+    if (path) {
+      const at = childrenArrayAt(d, { nodeIndex: i, path })
+      const block = at?.arr[at.index]
+      if (block?.children) return block.children
+    }
+  }
+  return null
+}
+
+/** El id del padre INMEDIATO de un bloque (el contenedor de nivel superior si
+ *  es hijo directo, o el bloque-grupo que lo contiene si está anidado). */
+export function parentIdOf(d: EstaticoDesign, loc: BlockLocation): string | null {
+  const node = d.nodes[loc.nodeIndex]
+  if (!node || node.role !== 'container') return null
+  if (loc.path.length === 1) return node.id
+  let arr: Block[] = node.children
+  for (let i = 0; i < loc.path.length - 2; i++) arr = arr[loc.path[i]].children!
+  return arr[loc.path[loc.path.length - 2]].id
+}
+
+/** Cualquier bloque por id: a cualquier profundidad dentro de un contenedor,
+ *  o el bloque suelto (footer). */
+export function findBlock(d: EstaticoDesign, blockId: string): Block | null {
+  const loc = locateBlock(d, blockId)
+  if (loc) {
+    const at = childrenArrayAt(d, loc)
+    if (at) return at.arr[at.index]
+  }
+  for (const n of d.nodes) {
+    if (n.role === 'loose' && n.block.id === blockId) return n.block
+  }
+  return null
+}
+
+/** Contenedor/grupo "activo" donde caen los componentes al hacer clic: el
+ *  propio bloque seleccionado si admite hijos (contenedor o grupo), el padre
+ *  inmediato del bloque seleccionado si no, o el último contenedor. */
 export function activeContainerId(d: EstaticoDesign, selectedSlot: string | null): string | null {
   if (selectedSlot) {
-    const n = d.nodes.find((x) => x.id === selectedSlot)
-    if (n && n.role === 'container') return n.id
-    const child = findChild(d, selectedSlot)
-    if (child) return d.nodes[child.containerIndex].id
+    const topNode = d.nodes.find((x) => x.id === selectedSlot)
+    if (topNode && topNode.role === 'container') return topNode.id
+    const loc = locateBlock(d, selectedSlot)
+    if (loc) {
+      const at = childrenArrayAt(d, loc)
+      const block = at?.arr[at.index]
+      if (block && CATALOG_BY_ID[block.kind]?.isGroup) return block.id
+      return parentIdOf(d, loc)
+    }
   }
   for (let i = d.nodes.length - 1; i >= 0; i--) {
     if (d.nodes[i].role === 'container') return d.nodes[i].id
