@@ -146,6 +146,7 @@ button { font-family: inherit; }
 .rt-editor:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
 .rt-editor .text-destacado { color: #ff8a65; }
 .rt-editor .text-tachado { text-decoration: line-through; opacity: .7; }
+.rt-editor .text-resaltado { background: #fff; color: #14171d; padding: 0 4px; border-radius: 4px; }
 /* Aproximación visual del peso: el master usa font-family por peso (fuentes
    propias no cargadas fuera del preview), aquí solo se aproxima con
    font-weight para dar feedback de cuál porción quedó marcada. */

@@ -59,6 +59,7 @@ export function Area({
 const RICH_FORMATS: { cls: string; label: string }[] = [
   { cls: 'text-destacado', label: 'Destacado' },
   { cls: 'text-tachado', label: 'Tachado' },
+  { cls: 'text-resaltado', label: 'Resaltado' },
 ]
 
 // Mismas clases que el select "Peso" (whole-block) del átomo Texto — aquí se

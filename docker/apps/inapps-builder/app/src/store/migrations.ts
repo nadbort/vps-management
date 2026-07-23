@@ -73,6 +73,15 @@ const migrations: Record<number, Migration> = {
     }
     return out
   },
+  // v4 → v5: nuevo campo de envolvente `floatingTag` (checkbox "Tag de RTS
+  // flotante" + control independiente para quitar su `con-padding-top`) —
+  // aplica a los 3 tipos por igual, ver shared.ts. Los diseños existentes no
+  // lo tenían: se agrega apagado (comportamiento idéntico al de antes).
+  4: (d) => ({
+    ...d,
+    schemaVersion: 5,
+    floatingTag: d.floatingTag ?? { enabled: false, removeTopPadding: false },
+  }),
 }
 
 export function migrate(raw: any): Design {

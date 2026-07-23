@@ -411,6 +411,24 @@ export function LibraryPanel() {
           />
           Botón de cerrar (X)
         </label>
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={design.floatingTag.enabled}
+            onChange={(e) => set((d) => (d.floatingTag.enabled = e.target.checked))}
+          />
+          ¿Quiere tag de RTS flotante?
+        </label>
+        {design.floatingTag.enabled && (
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={design.floatingTag.removeTopPadding}
+              onChange={(e) => set((d) => (d.floatingTag.removeTopPadding = e.target.checked))}
+            />
+            ¿Quitar el espacio extra (con-padding-top) de la tarjeta?
+          </label>
+        )}
       </Section>
     </aside>
   )

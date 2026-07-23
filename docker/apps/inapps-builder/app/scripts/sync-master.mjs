@@ -71,7 +71,12 @@ for (const cssVar of ['--bg-inapp', '--color-texto', '--color-destacado', '--sub
   if (!masterCss.includes(cssVar)) fail(`Falta la variable CSS ${cssVar} en el master (¿renombrada?)`)
 }
 // Clases núcleo que la estructura del builder da por sentadas:
-for (const cls of ['contenedorinapp-flex', 'contenedor-padding-centrado', 'scratch-card-container', 'prize-layer', 'atomo-caja-cta', 'cta-base', 'text-legal', ...RULETA_CORE_CLASSES]) {
+for (const cls of [
+  'contenedorinapp-flex', 'contenedor-padding-centrado', 'scratch-card-container', 'prize-layer',
+  'atomo-caja-cta', 'cta-base', 'text-legal',
+  'contenedor-tag-flotante', 'tag-flotante-slot', 'con-padding-top', 'con-padding-bottom',
+  ...RULETA_CORE_CLASSES,
+]) {
   if (!masterCss.includes(cls)) fail(`Falta la clase .${cls} en el CSS del master`)
 }
 

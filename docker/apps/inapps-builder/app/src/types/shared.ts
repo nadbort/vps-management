@@ -5,7 +5,7 @@
 // ============================================================================
 import { z } from 'zod'
 
-export const SCHEMA_VERSION = 4
+export const SCHEMA_VERSION = 5
 
 export function uid(): string {
   if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) return crypto.randomUUID()
@@ -27,6 +27,12 @@ export const baseFields = {
   overlay: z.object({ position: z.string(), intensity: z.string() }),
   cintillo: z.boolean(),
   closeButton: z.boolean(),
+  // Tag de RTS flotante: caso predefinido (no configurable por URL) del
+  // ".tag-flotante-slot" del shell — ver DOCUMENTACION-COMPONENTES-INAPP.md
+  // sección 6.5. `removeTopPadding` es un control INDEPENDIENTE del checkbox
+  // del tag: por defecto (false) el aire extra (con-padding-top) permanece;
+  // si se activa, se quita SOLO el padding sin apagar el tag flotante.
+  floatingTag: z.object({ enabled: z.boolean(), removeTopPadding: z.boolean() }),
 }
 
 export function baseDesignFields() {
@@ -40,5 +46,6 @@ export function baseDesignFields() {
     overlay: { position: 'none', intensity: 'suave' },
     cintillo: false,
     closeButton: true,
+    floatingTag: { enabled: false, removeTopPadding: false },
   }
 }
