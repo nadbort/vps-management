@@ -27,14 +27,18 @@ export interface SelectOption {
   label: string
 }
 
+// `showIf`: si está presente, el campo solo se muestra en el panel de
+// propiedades cuando el predicado (evaluado sobre los props actuales del
+// bloque) devuelve true. Sirve para modificadores que dependen de otro campo
+// (p.ej. los de `mol-fila-icono`, que no aplican al layout en columna).
 export type FieldSpec =
-  | { key: string; label: string; kind: 'text' | 'textarea' | 'url' | 'href' | 'html' }
-  | { key: string; label: string; kind: 'select'; options: SelectOption[] }
+  | { key: string; label: string; kind: 'text' | 'textarea' | 'url' | 'href' | 'html'; showIf?: (p: Props) => boolean }
+  | { key: string; label: string; kind: 'select'; options: SelectOption[]; showIf?: (p: Props) => boolean }
   // 'richtext': como 'text', pero el valor es HTML (puede traer <span
   // class="text-destacado|text-tachado"> anidados aplicados por selección
   // desde un editor WYSIWYG — ver components/inputs.tsx#RichText). El bloque
   // que lo use NO debe escapar el valor al renderizarlo (ver 'texto' abajo).
-  | { key: string; label: string; kind: 'richtext' }
+  | { key: string; label: string; kind: 'richtext'; showIf?: (p: Props) => boolean }
 
 export type Props = Record<string, string>
 
@@ -152,11 +156,40 @@ const SPACER_SIZE: SelectOption[] = [
   { value: 'spacer-xl', label: 'XL (50vw)' },
 ]
 
+// Disposición del bloque ícono+texto. La FILA es una única clase unificada
+// (`mol-fila-icono`): su alineación la hereda del contenedor padre (centrado /
+// izquierda), no de la clase. La COLUMNA apila ícono arriba + texto abajo.
 const ICON_LAYOUT: SelectOption[] = [
-  { value: 'mol-fila-icono-izquierda', label: 'Fila · izquierda (bullet)' },
-  { value: 'mol-fila-icono-centrada', label: 'Fila · centrada' },
+  { value: 'mol-fila-icono', label: 'Fila (ícono + texto)' },
   { value: 'mol-columna-icono', label: 'Columna (ícono arriba)' },
 ]
+
+// --- Modificadores de `mol-fila-icono` (solo aplican al layout en fila) ------
+// Se modelan como selects cuyo `value` ES la clase CSS (vacío = sin la clase),
+// combinables y aditivos (ver DOCUMENTACION-COMPONENTES-INAPP.md §7.2).
+const FILA_ICON_POS: SelectOption[] = [
+  { value: '', label: 'Centrado con el texto (default)' },
+  { value: 'icono-arriba', label: 'Ícono arriba' },
+]
+
+const FILA_ORDER: SelectOption[] = [
+  { value: '', label: 'Ícono a la izquierda (default)' },
+  { value: 'invertir-orden', label: 'Ícono a la derecha' },
+]
+
+const FILA_INNER: SelectOption[] = [
+  { value: '', label: 'Sin caja' },
+  { value: 'inner-container', label: 'Caja con fondo (inner-container)' },
+]
+
+const FILA_INNER_COLOR: SelectOption[] = [
+  { value: '', label: 'Sin color (transparente)' },
+  { value: 'subtono-1', label: 'Subtono 1' },
+  { value: 'subtono-2', label: 'Subtono 2' },
+]
+
+/** true si el bloque ícono+texto está en layout de fila (con modificadores). */
+const isFilaIcono = (p: Props) => p.layout !== 'mol-columna-icono'
 
 const GRID_COLS: SelectOption[] = [
   { value: 'grilla-2-cols', label: '2 columnas' },
@@ -343,12 +376,28 @@ export const CATALOG: BlockDef[] = [
       { key: 'iconSize', label: 'Tamaño del ícono', kind: 'select', options: ICON_SIZE },
       { key: 'text', label: 'Texto', kind: 'text' },
       { key: 'layout', label: 'Disposición', kind: 'select', options: ICON_LAYOUT },
+      // Modificadores de `mol-fila-icono` — visibles solo en layout de fila.
+      { key: 'iconoArriba', label: 'Posición del ícono', kind: 'select', options: FILA_ICON_POS, showIf: isFilaIcono },
+      { key: 'invertir', label: 'Orden', kind: 'select', options: FILA_ORDER, showIf: isFilaIcono },
+      { key: 'inner', label: 'Caja de fondo', kind: 'select', options: FILA_INNER, showIf: isFilaIcono },
+      {
+        key: 'innerColor',
+        label: 'Color de la caja',
+        kind: 'select',
+        options: FILA_INNER_COLOR,
+        // El color solo tiene sentido si la caja (inner-container) está activa.
+        showIf: (p) => isFilaIcono(p) && p.inner === 'inner-container',
+      },
     ],
     defaults: {
       iconSrc: EX_ICON,
       iconSize: 'icon-sm',
       text: 'Envío gratis en tu primer pedido.',
-      layout: 'mol-fila-icono-izquierda',
+      layout: 'mol-fila-icono',
+      iconoArriba: '',
+      invertir: '',
+      inner: '',
+      innerColor: '',
     },
     render: (p, ctx) => {
       const icon = `<img src="${escAttr(ctx.img(p.iconSrc))}" class="${cls('atomo-icono', p.iconSize)}" alt="">`
@@ -358,7 +407,11 @@ export const CATALOG: BlockDef[] = [
         <h3 class="text-h3 bold align-center"${ctx.edit('text')}>${escHtml(p.text)}</h3>
       </div>`
       }
-      return `<div class="${escAttr(p.layout || 'mol-fila-icono-izquierda')}"${ctx.root}>
+      // Fila unificada: la alineación la da el contenedor padre; aquí solo se
+      // acumulan los modificadores activos. El color de la caja solo se aplica
+      // si la caja (inner-container) está activa.
+      const innerColor = p.inner ? p.innerColor : ''
+      return `<div class="${cls('mol-fila-icono', p.iconoArriba, p.invertir, p.inner, innerColor)}"${ctx.root}>
         ${icon}
         <p class="text-body1 align-left regular"${ctx.edit('text')}>${escHtml(p.text)}</p>
       </div>`

@@ -115,6 +115,9 @@ function BlockEditor({ block, propsPath }: { block: Block; propsPath: string }) 
         <strong>{def.label}</strong>
       </p>
       {def.fields.map((f: FieldSpec) => {
+        // Campo condicional: solo se muestra si su `showIf` (evaluado sobre los
+        // props actuales) lo permite — p.ej. los modificadores de mol-fila-icono.
+        if (f.showIf && !f.showIf(block.props)) return null
         const value = block.props[f.key] ?? ''
         switch (f.kind) {
           case 'text':

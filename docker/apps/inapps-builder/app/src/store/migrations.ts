@@ -90,6 +90,36 @@ const migrations: Record<number, Migration> = {
     schemaVersion: 6,
     floatingTag: { ...d.floatingTag, imageUrl: d.floatingTag?.imageUrl ?? RTS_TAG_DEFAULT_IMG_URL },
   }),
+  // v6 → v7: la molécula "ícono + texto" en fila deja de tener dos clases
+  // separadas (`mol-fila-icono-izquierda` / `-centrada`) y pasa a una única
+  // `mol-fila-icono` cuya alineación hereda del contenedor padre. Además gana
+  // modificadores (icono-arriba, invertir-orden, inner-container + subtono).
+  // Se recorre el árbol anidado del estático (contenedores → grupos → átomos).
+  6: (d) => {
+    const out: any = { ...d, schemaVersion: 7 }
+    if (d.type === 'estatico') {
+      const migrateBlock = (b: any) => {
+        if (b?.kind === 'icono-texto') {
+          const p = b.props ?? {}
+          if (p.layout === 'mol-fila-icono-izquierda' || p.layout === 'mol-fila-icono-centrada') {
+            p.layout = 'mol-fila-icono'
+          }
+          // Modificadores nuevos, apagados (comportamiento equivalente al previo).
+          p.iconoArriba ??= ''
+          p.invertir ??= ''
+          p.inner ??= ''
+          p.innerColor ??= ''
+          b.props = p
+        }
+        b?.children?.forEach(migrateBlock)
+      }
+      for (const n of out.nodes ?? []) {
+        if (n.role === 'container') n.children?.forEach(migrateBlock)
+        else if (n.role === 'loose') migrateBlock(n.block)
+      }
+    }
+    return out
+  },
 }
 
 export function migrate(raw: any): Design {
