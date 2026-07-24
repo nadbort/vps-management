@@ -5,7 +5,7 @@
 // ============================================================================
 import { z } from 'zod'
 
-export const SCHEMA_VERSION = 7
+export const SCHEMA_VERSION = 8
 
 /** Imagen por defecto del tag de RTS flotante — se usa al crear un diseño
  *  nuevo y como valor de referencia en la migración v5→v6 (que agrega el

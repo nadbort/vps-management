@@ -191,6 +191,14 @@ const FILA_INNER_COLOR: SelectOption[] = [
 /** true si el bloque ícono+texto está en layout de fila (con modificadores). */
 const isFilaIcono = (p: Props) => p.layout !== 'mol-columna-icono'
 
+/** true si la fila tiene la caja (inner-container) activa — habilita los
+ *  controles que solo tienen sentido con caja (color de fondo, radios). */
+const isFilaInner = (p: Props) => isFilaIcono(p) && p.inner === 'inner-container'
+
+/** Radio por defecto de cada esquina del inner-container (coincide con el
+ *  `border-radius: 3vw` que trae la clase en el master). */
+const INNER_RADIUS_DEFAULT = '3vw'
+
 const GRID_COLS: SelectOption[] = [
   { value: 'grilla-2-cols', label: '2 columnas' },
   { value: 'grilla-3-cols', label: '3 columnas' },
@@ -380,14 +388,12 @@ export const CATALOG: BlockDef[] = [
       { key: 'iconoArriba', label: 'Posición del ícono', kind: 'select', options: FILA_ICON_POS, showIf: isFilaIcono },
       { key: 'invertir', label: 'Orden', kind: 'select', options: FILA_ORDER, showIf: isFilaIcono },
       { key: 'inner', label: 'Caja de fondo', kind: 'select', options: FILA_INNER, showIf: isFilaIcono },
-      {
-        key: 'innerColor',
-        label: 'Color de la caja',
-        kind: 'select',
-        options: FILA_INNER_COLOR,
-        // El color solo tiene sentido si la caja (inner-container) está activa.
-        showIf: (p) => isFilaIcono(p) && p.inner === 'inner-container',
-      },
+      // Estos solo tienen sentido con la caja (inner-container) activa.
+      { key: 'innerColor', label: 'Color de la caja', kind: 'select', options: FILA_INNER_COLOR, showIf: isFilaInner },
+      { key: 'radiusTL', label: 'Radio · esquina sup. izq.', kind: 'text', showIf: isFilaInner },
+      { key: 'radiusTR', label: 'Radio · esquina sup. der.', kind: 'text', showIf: isFilaInner },
+      { key: 'radiusBR', label: 'Radio · esquina inf. der.', kind: 'text', showIf: isFilaInner },
+      { key: 'radiusBL', label: 'Radio · esquina inf. izq.', kind: 'text', showIf: isFilaInner },
     ],
     defaults: {
       iconSrc: EX_ICON,
@@ -398,6 +404,10 @@ export const CATALOG: BlockDef[] = [
       invertir: '',
       inner: '',
       innerColor: '',
+      radiusTL: INNER_RADIUS_DEFAULT,
+      radiusTR: INNER_RADIUS_DEFAULT,
+      radiusBR: INNER_RADIUS_DEFAULT,
+      radiusBL: INNER_RADIUS_DEFAULT,
     },
     render: (p, ctx) => {
       const icon = `<img src="${escAttr(ctx.img(p.iconSrc))}" class="${cls('atomo-icono', p.iconSize)}" alt="">`
@@ -408,10 +418,17 @@ export const CATALOG: BlockDef[] = [
       </div>`
       }
       // Fila unificada: la alineación la da el contenedor padre; aquí solo se
-      // acumulan los modificadores activos. El color de la caja solo se aplica
-      // si la caja (inner-container) está activa.
-      const innerColor = p.inner ? p.innerColor : ''
-      return `<div class="${cls('mol-fila-icono', p.iconoArriba, p.invertir, p.inner, innerColor)}"${ctx.root}>
+      // acumulan los modificadores activos. El color de la caja y el radio por
+      // esquina solo aplican si la caja (inner-container) está activa; el radio
+      // se inyecta inline (orden CSS: sup-izq sup-der inf-der inf-izq) y pisa el
+      // `border-radius: 3vw` uniforme de la clase.
+      const hasInner = p.inner === 'inner-container'
+      const innerColor = hasInner ? p.innerColor : ''
+      const r = (v: string | undefined) => v || INNER_RADIUS_DEFAULT
+      const radiusStyle = hasInner
+        ? ` style="border-radius: ${escAttr(`${r(p.radiusTL)} ${r(p.radiusTR)} ${r(p.radiusBR)} ${r(p.radiusBL)}`)};"`
+        : ''
+      return `<div class="${cls('mol-fila-icono', p.iconoArriba, p.invertir, p.inner, innerColor)}"${radiusStyle}${ctx.root}>
         ${icon}
         <p class="text-body1 align-left regular"${ctx.edit('text')}>${escHtml(p.text)}</p>
       </div>`

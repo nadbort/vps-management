@@ -120,6 +120,31 @@ const migrations: Record<number, Migration> = {
     }
     return out
   },
+  // v7 → v8: la molécula "ícono + texto" gana radio por esquina del
+  // inner-container (radiusTL/TR/BR/BL). Se agrega el default '3vw' a los
+  // bloques existentes — coincide con el border-radius uniforme de la clase,
+  // así que no cambia el aspecto de ningún diseño previo.
+  7: (d) => {
+    const out: any = { ...d, schemaVersion: 8 }
+    if (d.type === 'estatico') {
+      const migrateBlock = (b: any) => {
+        if (b?.kind === 'icono-texto') {
+          const p = b.props ?? {}
+          p.radiusTL ??= '3vw'
+          p.radiusTR ??= '3vw'
+          p.radiusBR ??= '3vw'
+          p.radiusBL ??= '3vw'
+          b.props = p
+        }
+        b?.children?.forEach(migrateBlock)
+      }
+      for (const n of out.nodes ?? []) {
+        if (n.role === 'container') n.children?.forEach(migrateBlock)
+        else if (n.role === 'loose') migrateBlock(n.block)
+      }
+    }
+    return out
+  },
 }
 
 export function migrate(raw: any): Design {
