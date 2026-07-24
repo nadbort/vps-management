@@ -9,7 +9,7 @@ import { raspaGanaSchema, type RaspaDesign } from './types/raspaGana/model'
 import { ruletaSchema, type RuletaDesign } from './types/ruleta/model'
 import { estaticoSchema, type EstaticoDesign } from './types/estatico/model'
 
-export { SCHEMA_VERSION, uid } from './types/shared'
+export { SCHEMA_VERSION, uid, RTS_TAG_DEFAULT_IMG_URL } from './types/shared'
 export type { RaspaDesign } from './types/raspaGana/model'
 export type { RuletaDesign } from './types/ruleta/model'
 export type { EstaticoDesign, Block, EstaticoNode, ContainerNode, LooseNode, BlockLocation } from './types/estatico/model'

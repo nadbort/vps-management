@@ -12,6 +12,7 @@ import {
   type ComponentDef,
 } from '../template/manifests'
 import { CATEGORIES, CATALOG_BY_ID, blocksInCategory } from '../types/estatico/catalog'
+import { Url } from './inputs'
 
 const themes = MASTER_META.themes?.length ? MASTER_META.themes : THEMES_FALLBACK
 
@@ -458,14 +459,21 @@ export function LibraryPanel() {
           ¿Quiere tag de RTS flotante?
         </label>
         {design.floatingTag.enabled && (
-          <label className="check">
-            <input
-              type="checkbox"
-              checked={design.floatingTag.removeTopPadding}
-              onChange={(e) => set((d) => (d.floatingTag.removeTopPadding = e.target.checked))}
+          <>
+            <Url
+              label="Imagen del tag flotante (URL)"
+              value={design.floatingTag.imageUrl}
+              onChange={(v) => set((d) => (d.floatingTag.imageUrl = v))}
             />
-            ¿Quitar el espacio extra (con-padding-top) de la tarjeta?
-          </label>
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={design.floatingTag.removeTopPadding}
+                onChange={(e) => set((d) => (d.floatingTag.removeTopPadding = e.target.checked))}
+              />
+              ¿Quitar el espacio extra (con-padding-top) de la tarjeta?
+            </label>
+          </>
         )}
       </Section>
     </aside>

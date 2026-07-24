@@ -16,11 +16,6 @@ export const MASTER_META = metaJson as { themes: string[]; masterHash: string; s
 
 const BRAZE_HOST = 'https://braze-images.com'
 
-// Tag de RTS flotante: caso fijo (no configurable por URL) del contenido de
-// `#tag-flotante-slot` — ver DOCUMENTACION-COMPONENTES-INAPP.md sección 6.5.
-const RTS_TAG_IMG_URL =
-  'https://braze-images.com/appboy/communication/assets/image_assets/images/6a5fa754d985e50088052cbb/original.png?1784653652'
-
 // --- Stub de brazeBridge + CSS de selección (solo preview) ------------------
 
 const BRAZE_STUB = `<script>
@@ -49,10 +44,12 @@ function overlayClass(d: Design): string {
 }
 
 /** Contenido de `#tag-flotante-slot` — vacío si el tag no está activo (el
- *  slot se auto-oculta vía `:empty` del master, sin necesidad de lógica acá). */
+ *  slot se auto-oculta vía `:empty` del master, sin necesidad de lógica acá).
+ *  La imagen es configurable (`floatingTag.imageUrl`, editable en Extras),
+ *  igual que un tag normal — trae un default de Braze, pero se puede cambiar. */
 function floatingTagSlotContent(d: Design, mode: BuildMode): string {
   if (!d.floatingTag.enabled) return ''
-  return `<img src="${escAttr(proxied(RTS_TAG_IMG_URL, mode))}" class="pildora-tag-img" alt="Exclusivo Pro">`
+  return `<img src="${escAttr(proxied(d.floatingTag.imageUrl, mode))}" class="pildora-tag-img" alt="Exclusivo Pro">`
 }
 
 /** `con-padding-top` separa el contenido de la tarjeta del tag que sobresale

@@ -5,7 +5,13 @@
 // ============================================================================
 import { z } from 'zod'
 
-export const SCHEMA_VERSION = 5
+export const SCHEMA_VERSION = 6
+
+/** Imagen por defecto del tag de RTS flotante — se usa al crear un diseño
+ *  nuevo y como valor de referencia en la migración v5→v6 (que agrega el
+ *  campo `imageUrl`, antes fijo, a diseños existentes). */
+export const RTS_TAG_DEFAULT_IMG_URL =
+  'https://braze-images.com/appboy/communication/assets/image_assets/images/6a5fa754d985e50088052cbb/original.png?1784653652'
 
 export function uid(): string {
   if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) return crypto.randomUUID()
@@ -27,12 +33,13 @@ export const baseFields = {
   overlay: z.object({ position: z.string(), intensity: z.string() }),
   cintillo: z.boolean(),
   closeButton: z.boolean(),
-  // Tag de RTS flotante: caso predefinido (no configurable por URL) del
-  // ".tag-flotante-slot" del shell — ver DOCUMENTACION-COMPONENTES-INAPP.md
-  // sección 6.5. `removeTopPadding` es un control INDEPENDIENTE del checkbox
-  // del tag: por defecto (false) el aire extra (con-padding-top) permanece;
-  // si se activa, se quita SOLO el padding sin apagar el tag flotante.
-  floatingTag: z.object({ enabled: z.boolean(), removeTopPadding: z.boolean() }),
+  // Tag de RTS flotante: el ".tag-flotante-slot" del shell — ver
+  // DOCUMENTACION-COMPONENTES-INAPP.md sección 6.5. `imageUrl` es
+  // configurable igual que un tag normal (trae un default de Braze, pero se
+  // puede cambiar). `removeTopPadding` es un control INDEPENDIENTE del
+  // checkbox del tag: por defecto (false) el aire extra (con-padding-top)
+  // permanece; si se activa, se quita SOLO el padding sin apagar el tag.
+  floatingTag: z.object({ enabled: z.boolean(), imageUrl: z.string(), removeTopPadding: z.boolean() }),
 }
 
 export function baseDesignFields() {
@@ -46,6 +53,6 @@ export function baseDesignFields() {
     overlay: { position: 'none', intensity: 'suave' },
     cintillo: false,
     closeButton: true,
-    floatingTag: { enabled: false, removeTopPadding: false },
+    floatingTag: { enabled: false, imageUrl: RTS_TAG_DEFAULT_IMG_URL, removeTopPadding: false },
   }
 }

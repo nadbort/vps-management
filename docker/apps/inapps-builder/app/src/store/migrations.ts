@@ -3,7 +3,7 @@
 // a la siguiente. Al cargar/importar un diseño se aplican en cadena hasta
 // SCHEMA_VERSION. Hoy solo existe la v1; futuras versiones añaden funciones.
 // ============================================================================
-import { SCHEMA_VERSION, designSchema, uid, type Design } from '../model'
+import { SCHEMA_VERSION, designSchema, uid, RTS_TAG_DEFAULT_IMG_URL, type Design } from '../model'
 
 type Migration = (d: any) => any
 
@@ -81,6 +81,14 @@ const migrations: Record<number, Migration> = {
     ...d,
     schemaVersion: 5,
     floatingTag: d.floatingTag ?? { enabled: false, removeTopPadding: false },
+  }),
+  // v5 → v6: `floatingTag` gana `imageUrl` — antes era una imagen fija, ahora
+  // se puede cambiar igual que un tag normal. Se agrega con el mismo valor
+  // fijo que tenían todos los diseños hasta ahora (comportamiento idéntico).
+  5: (d) => ({
+    ...d,
+    schemaVersion: 6,
+    floatingTag: { ...d.floatingTag, imageUrl: d.floatingTag?.imageUrl ?? RTS_TAG_DEFAULT_IMG_URL },
   }),
 }
 
