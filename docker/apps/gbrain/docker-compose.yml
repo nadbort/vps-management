@@ -1,0 +1,22 @@
+# gbrain — servidor MCP para Hermes. Ver README.md.
+services:
+  gbrain:
+    build: .
+    image: gbrain-local
+    container_name: gbrain
+    # network_mode: host → gbrain liga 127.0.0.1:3131 (verificado: bind loopback),
+    # así Hermes (que también corre en host network) lo alcanza en 127.0.0.1:3131
+    # SIN exponer el puerto a internet. NO cambiar a bridge+ports: el server liga
+    # 127.0.0.1 dentro del contenedor y un port-publish no lo alcanzaría.
+    network_mode: host
+    env_file: .env                 # OPENROUTER_API_KEY (embeddings + síntesis)
+    environment:
+      - HOME=/root
+      - GBRAIN_PORT=3131
+    volumes:
+      - /root/.gbrain:/root/.gbrain   # datos persistentes: PGLite, config, tokens MCP
+    restart: unless-stopped
+    # Topes de recursos para que gbrain (dream cycle / indexado) nunca ahogue a
+    # Hermes ni a los demás contenedores. Ajustar si hace falta.
+    mem_limit: 1g
+    cpus: "1.5"

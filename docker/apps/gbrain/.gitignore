@@ -1,0 +1,2 @@
+# Secrets — nunca versionar la key real.
+.env
