@@ -11,7 +11,18 @@ en ese punto del video.
 |---|---|---|
 | **Qdrant** | `/root/qdrant-docker` (contenedor `qdrant`) | Base de datos vectorial. Colección `course_transcripts` (1536 dims, coseno). Red `n8n-docker_default`, puerto solo en `127.0.0.1:6333`. |
 | **Indexador** | `/root/course-rag/indexer` | Script Python (`index_courses.py`) que recorre `/mnt/gdrive/Learning`, busca `.srt`, los agrupa en chunks cortos (~20s / 90 palabras, con 1 cue de solape entre chunks para no cortar frases), guarda además cada línea de subtítulo individual (`cues: [{start, text}]`) dentro del payload, los vectoriza con OpenRouter y los sube a Qdrant. Corre como contenedor on-demand (`docker compose run --rm indexer`), no queda corriendo. |
-| **Workflow de n8n** | n8n → workflow **"Buscador de Cursos (RAG)"** (`jAVS0S1Qr8yEbk9I`) | Chat Trigger público → **expande/traduce la pregunta con `gpt-4o-mini`** (los cursos están en inglés, el usuario pregunta en español) → embed de la pregunta expandida → búsqueda vectorial en Qdrant (top 8) **+** búsqueda por palabra clave/raíz sobre todos los chunks → fusiona y arma contexto (hasta 10 chunks) → pregunta a `gpt-4o-mini` → responde con la fuente y el link a Jellyfin. |
+| **Workflow de n8n** | n8n → workflow **"Buscador de Cursos (RAG)"** (`jAVS0S1Qr8yEbk9I`) | Chat Trigger público → **expande/traduce la pregunta con `gpt-4o-mini`** (los cursos están en inglés, el usuario pregunta en español) → embed de la pregunta expandida → búsqueda vectorial en Qdrant (top 10) **+** búsqueda por palabra clave/raíz sobre todos los chunks → fusiona y arma contexto (hasta 14 chunks) → pregunta a `gpt-4o-mini` (respuesta detallada, paso a paso, `max_tokens: 1500`) → responde con la fuente y el link a Jellyfin. |
+
+### Estilo de respuesta
+
+El prompt le pide a `gpt-4o-mini` una explicación **detallada y en formato paso a
+paso** (no un resumen de una línea), desarrollando el qué y el por qué de cada
+paso, combinando información de varios fragmentos de contexto cuando aportan
+detalles complementarios sobre lo mismo. Sigue prohibido rellenar con
+conocimiento general — si el contexto deja un paso incompleto, el modelo debe
+decirlo explícitamente en vez de inventarlo. La lista de "Videos relacionados"
+con sus timestamps se arma aparte, en el nodo "Formatear respuesta" (no la
+genera el LLM), así que siempre queda al final y con formato consistente.
 
 ## Modelos usados (vía OpenRouter, misma cuenta/key que usa Hermes)
 
