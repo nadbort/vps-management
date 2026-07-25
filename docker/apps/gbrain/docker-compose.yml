@@ -13,6 +13,9 @@ services:
     environment:
       - HOME=/root
       - GBRAIN_PORT=3131
+      # El host está en UTC. Sin esto, gbrain fecharía las tareas en UTC y "hoy"
+      # cambiaría a las 7 PM Colombia. Ver README de hermes-agent § Zona horaria.
+      - TZ=America/Bogota
     volumes:
       - /root/.gbrain:/root/.gbrain   # datos persistentes: PGLite, config, tokens MCP
     restart: unless-stopped

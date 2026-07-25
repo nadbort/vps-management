@@ -134,7 +134,9 @@ tomado de `TELEGRAM_ALLOWED_USERS`, así que **no** hace falta `/sethome`).
 ### Diario — organizar el día
 
 - **Job:** `Resumen diario de tareas` (id `41de4b20ea27`)
-- **Schedule:** `0 12 * * *` → **todos los días 12:00 UTC = 7:00 AM Colombia (UTC−5)**
+- **Schedule:** `0 7 * * *` → **todos los días 7:00 AM Colombia**. Desde 2026-07-24 los
+  schedules se interpretan en `America/Bogota`, no en UTC (ver `hermes-agent/README.md`
+  § Zona horaria).
 - **Prompt (self-contained):** categoriza en 3 bloques (omite el vacío): **ATRASADAS**
   (fecha pasada y sin completar), **PARA HOY** (fecha = hoy) y **SIN FECHA** (tareas de la
   semana sin fecha) — para estas últimas te pregunta si quieres asignarlas a hoy, y puedes
@@ -143,7 +145,7 @@ tomado de `TELEGRAM_ALLOWED_USERS`, así que **no** hace falta `/sethome`).
 ### Semanal — organizar la semana
 
 - **Job:** `Recordatorio semanal de tareas` (id `2dc5cfd515a3`)
-- **Schedule:** `0 12 * * 1` → **lunes 12:00 UTC = 7:00 AM Colombia (UTC−5)**
+- **Schedule:** `0 7 * * 1` → **lunes 7:00 AM Colombia**
 - **Prompt (self-contained):** resumen de las tareas de esta semana + la próxima (para
   planear o mover a la siguiente). Los lunes recibes este y el diario (roles distintos).
 
@@ -158,8 +160,11 @@ docker compose exec gateway hermes cron edit 41de4b20ea27 ... # cambiar horario/
 docker compose exec gateway hermes cron pause 2dc5cfd515a3    # pausar / resume / remove
 ```
 
-Para cambiar la hora: recuerda que el server está en **UTC**. Ej.: lunes 8:00 AM Colombia
-= `0 13 * * 1`. Ver `hermes cron create --help` para la sintaxis de schedule y `--deliver`.
+Para cambiar la hora: los schedules ya están en **hora de Colombia** (Hermes tiene
+`timezone: "America/Bogota"` en su `config.yaml`), así que se escriben tal cual. Ej.: lunes
+8:00 AM Colombia = `0 8 * * 1` — **ya no** hay que sumarle 5 horas. Verifica con
+`hermes cron list`: el `Next run` debe terminar en `-05:00`. Ver `hermes cron create --help`
+para la sintaxis de schedule y `--deliver`.
 
 ## Acceder al dashboard/admin de gbrain (túnel SSH)
 
@@ -183,8 +188,10 @@ ssh -L 3131:localhost:3131 hetzner-vps
 - ✅ Persistencia: la tarea sobrevive a `docker compose restart gbrain` (volumen).
 - ✅ Reinicio robusto: el entrypoint limpia el lock stale → sin crash-loop.
 - ✅ Recordatorio semanal por Telegram: cron `Recordatorio semanal de tareas`
-  (`2dc5cfd515a3`, lunes 12:00 UTC / 7:00 AM COT). Prueba entregada y confirmada por el
+  (`2dc5cfd515a3`, lunes 7:00 AM COT). Prueba entregada y confirmada por el
   usuario en Telegram.
 - ✅ Resumen diario por Telegram: cron `Resumen diario de tareas` (`41de4b20ea27`, diario
-  12:00 UTC / 7:00 AM COT) — atrasadas / para hoy / sin fecha.
+  7:00 AM COT) — atrasadas / para hoy / sin fecha.
+- ✅ Zona horaria COT (2026-07-24): `TZ=America/Bogota` en el `docker-compose.yml` de gbrain
+  + `timezone` en el config de Hermes, para que "hoy" no salte de día a las 7 PM Colombia.
 - ⏳ "Dream cycle" / autopilot: desactivado a propósito (control de costo).
