@@ -125,17 +125,31 @@ docker compose up -d
 Para **fijar** una versión, cambia en el `Dockerfile`:
 `bun install -g github:garrytan/gbrain#<commit>`.
 
-## (Opcional) Recordatorio semanal por Telegram
+## Recordatorio semanal por Telegram (configurado)
 
-gbrain guarda/consulta, pero no te escribe solo. Para un empujón semanal, usar el cron de
-Hermes. Primero, desde tu chat de Telegram con el bot, marca el canal home: `/sethome`.
-Luego crea el job (desde Telegram o CLI), p.ej. cada lunes 8:00:
+gbrain guarda/consulta, pero no te escribe solo — para eso hay un **cron de Hermes** ya
+creado que cada semana consulta gbrain y te manda el resumen al DM de Telegram.
 
+- **Job:** `Recordatorio semanal de tareas` (id `2dc5cfd515a3`)
+- **Schedule:** `0 12 * * 1` → **lunes 12:00 UTC = 7:00 AM Colombia (UTC−5)**
+- **Entrega:** `telegram:<chat_id>` (tu DM; el chat_id sale de `TELEGRAM_ALLOWED_USERS`,
+  así que **no** hace falta `/sethome`).
+- **Prompt (self-contained):** pide a gbrain las tareas pendientes y arma un resumen de
+  esta semana + la próxima; si no hay, lo dice en una línea.
+
+Gestión:
+
+```bash
+ssh hetzner-vps
+cd /root/hermes-agent
+docker compose exec gateway hermes cron list                 # ver jobs
+docker compose exec gateway hermes cron run 2dc5cfd515a3      # disparar una prueba ya
+docker compose exec gateway hermes cron edit 2dc5cfd515a3 ... # cambiar horario/prompt
+docker compose exec gateway hermes cron pause 2dc5cfd515a3    # pausar / resume / remove
 ```
-/cron add "lunes 8am" "Consulta en gbrain mis tareas de esta semana y mándamelas aquí"
-```
 
-(Ajustar a la sintaxis que muestre `hermes cron --help`.)
+Para cambiar la hora: recuerda que el server está en **UTC**. Ej.: lunes 8:00 AM Colombia
+= `0 13 * * 1`. Ver `hermes cron create --help` para la sintaxis de schedule y `--deliver`.
 
 ## Acceder al dashboard/admin de gbrain (túnel SSH)
 
@@ -158,5 +172,7 @@ ssh -L 3131:localhost:3131 hetzner-vps
   de vuelta.
 - ✅ Persistencia: la tarea sobrevive a `docker compose restart gbrain` (volumen).
 - ✅ Reinicio robusto: el entrypoint limpia el lock stale → sin crash-loop.
-- ⏳ Recordatorio semanal por Telegram (`/cron` + `/sethome`): documentado, no configurado.
+- ✅ Recordatorio semanal por Telegram: cron `Recordatorio semanal de tareas`
+  (`2dc5cfd515a3`, lunes 12:00 UTC / 7:00 AM COT), entrega a DM de Telegram. Corrida de
+  prueba forzada → `succeeded`.
 - ⏳ "Dream cycle" / autopilot: desactivado a propósito (control de costo).
