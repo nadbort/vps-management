@@ -125,26 +125,36 @@ docker compose up -d
 Para **fijar** una versión, cambia en el `Dockerfile`:
 `bun install -g github:garrytan/gbrain#<commit>`.
 
-## Recordatorio semanal por Telegram (configurado)
+## Recordatorios por Telegram (crons configurados)
 
-gbrain guarda/consulta, pero no te escribe solo — para eso hay un **cron de Hermes** ya
-creado que cada semana consulta gbrain y te manda el resumen al DM de Telegram.
+gbrain guarda/consulta, pero no te escribe solo — para eso hay **crons de Hermes** que
+consultan gbrain por MCP y entregan al DM de Telegram (`--deliver telegram:<chat_id>`,
+tomado de `TELEGRAM_ALLOWED_USERS`, así que **no** hace falta `/sethome`).
+
+### Diario — organizar el día
+
+- **Job:** `Resumen diario de tareas` (id `41de4b20ea27`)
+- **Schedule:** `0 12 * * *` → **todos los días 12:00 UTC = 7:00 AM Colombia (UTC−5)**
+- **Prompt (self-contained):** categoriza en 3 bloques (omite el vacío): **ATRASADAS**
+  (fecha pasada y sin completar), **PARA HOY** (fecha = hoy) y **SIN FECHA** (tareas de la
+  semana sin fecha) — para estas últimas te pregunta si quieres asignarlas a hoy, y puedes
+  responder por Telegram para que Hermes las actualice en gbrain.
+
+### Semanal — organizar la semana
 
 - **Job:** `Recordatorio semanal de tareas` (id `2dc5cfd515a3`)
 - **Schedule:** `0 12 * * 1` → **lunes 12:00 UTC = 7:00 AM Colombia (UTC−5)**
-- **Entrega:** `telegram:<chat_id>` (tu DM; el chat_id sale de `TELEGRAM_ALLOWED_USERS`,
-  así que **no** hace falta `/sethome`).
-- **Prompt (self-contained):** pide a gbrain las tareas pendientes y arma un resumen de
-  esta semana + la próxima; si no hay, lo dice en una línea.
+- **Prompt (self-contained):** resumen de las tareas de esta semana + la próxima (para
+  planear o mover a la siguiente). Los lunes recibes este y el diario (roles distintos).
 
 Gestión:
 
 ```bash
 ssh hetzner-vps
 cd /root/hermes-agent
-docker compose exec gateway hermes cron list                 # ver jobs
-docker compose exec gateway hermes cron run 2dc5cfd515a3      # disparar una prueba ya
-docker compose exec gateway hermes cron edit 2dc5cfd515a3 ... # cambiar horario/prompt
+docker compose exec gateway hermes cron list                 # ver jobs (diario + semanal)
+docker compose exec gateway hermes cron run 41de4b20ea27      # disparar el diario como prueba
+docker compose exec gateway hermes cron edit 41de4b20ea27 ... # cambiar horario/prompt
 docker compose exec gateway hermes cron pause 2dc5cfd515a3    # pausar / resume / remove
 ```
 
@@ -173,6 +183,8 @@ ssh -L 3131:localhost:3131 hetzner-vps
 - ✅ Persistencia: la tarea sobrevive a `docker compose restart gbrain` (volumen).
 - ✅ Reinicio robusto: el entrypoint limpia el lock stale → sin crash-loop.
 - ✅ Recordatorio semanal por Telegram: cron `Recordatorio semanal de tareas`
-  (`2dc5cfd515a3`, lunes 12:00 UTC / 7:00 AM COT), entrega a DM de Telegram. Corrida de
-  prueba forzada → `succeeded`.
+  (`2dc5cfd515a3`, lunes 12:00 UTC / 7:00 AM COT). Prueba entregada y confirmada por el
+  usuario en Telegram.
+- ✅ Resumen diario por Telegram: cron `Resumen diario de tareas` (`41de4b20ea27`, diario
+  12:00 UTC / 7:00 AM COT) — atrasadas / para hoy / sin fecha.
 - ⏳ "Dream cycle" / autopilot: desactivado a propósito (control de costo).
