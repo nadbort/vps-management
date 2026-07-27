@@ -175,6 +175,147 @@ ssh -L 3131:localhost:3131 hetzner-vps
 # luego http://localhost:3131/health  (el /admin requiere el admin token)
 ```
 
+## Coach de inglés (gbrain + hook de Hermes, 2026-07-26/27)
+
+Segundo caso de uso sobre la misma base: cuando el señor escribe en inglés
+(por Telegram u otra plataforma), se corrige con calidez y se guarda en
+gbrain **todo** error detectado, para medir progreso real con el tiempo, no
+solo corregir en el momento.
+
+**Esto NO lo hace el agente conversacional de Hermes** (ver "por qué" más
+abajo) — lo hace un **hook determinístico** que corre en paralelo a cada
+mensaje entrante, independiente de lo que el agente decida hacer con ese
+mensaje.
+
+### Taxonomía cerrada de errores
+
+`tiempo_verbal`, `preposicion`, `articulo`, `orden_palabras`, `concordancia`,
+`colocacion`, `falso_amigo`, `calco_espanol`, `registro`, `forma_de_palabra`
+
+Es una lista **cerrada y enumerada** a propósito: si se deja que el modelo
+invente el nombre de la categoría, en pocas semanas aparecen variantes
+distintas del mismo error (`verb tense`, `wrong tense`, `tiempo verbal`) y la
+agregación por categoría se rompe silenciosamente.
+
+### Tipos de página (informales, sin registrar en el schema pack)
+
+Igual que `task` (ver más abajo — tampoco está en `gbrain-base-v2`, el schema
+pack activo de 17 tipos formales), estos se guardan como páginas libres con
+`type` en el frontmatter, sin pasar por `schema_apply_mutations`:
+
+| Tipo | Slug | Quién la crea |
+|---|---|---|
+| `english_entry` | `ingles/entradas/<fecha-hora>-<sufijo>` | El hook, en cada mensaje en inglés del señor (incluso si no tiene errores — cuenta para la racha) |
+| `english_error` | `ingles/errores/<fecha-hora>-<sufijo>-<NN>` | El hook, uno por cada error detectado (todos, no solo los mostrados en el chat) |
+| `english_pattern` | `ingles/patrones/<categoria>` (fija, una por categoría, 10 en total) | Solo el cron semanal de los domingos (el agente, vía tool calls normales) |
+| `english_vocab` | `ingles/vocabulario/<palabra>` | Pendiente de implementar (no lo hace el hook v1) |
+| `english_snapshot` | `ingles/snapshots/<fecha>` | Solo el cron semanal |
+
+`english_error` se enlaza (`add_link`) a su `english_entry` de origen y se
+etiqueta (`add_tag`) con `ingles` + `ingles-<categoria>` — el tag de categoría
+es lo que permite al cron semanal agregar sin depender de búsqueda difusa.
+
+### Por qué terminó siendo un hook y no instrucciones en `SOUL.md`
+
+Primer intento (2026-07-26): instrucciones en `SOUL.md` pidiéndole al agente
+conversacional que, en el mismo turno, corrigiera 2-3 errores en el chat Y
+capturara todos en gbrain en silencio. Probado en vivo con mensajes reales:
+
+1. **v1** ("responde → corrige → captura al final"): la captura se saltaba
+   cada vez que el mensaje sonaba a tarea real de trabajo en vez de práctica
+   explícita — el modelo mostraba la corrección pero nunca llamaba
+   `put_page`.
+2. **v2** (se reordenó: captura primero, "tu turno no está completo si no
+   llamaste put_page"): mejoró, pero seguía fallando ~1 de cada 5 mensajes
+   — y específicamente en mensajes tipo "quiero aplicar a empresas..." el
+   agente **abandonaba el protocolo por completo** y hasta intentó abrir un
+   navegador para buscar portales de empleo reales, sin mencionar el inglés.
+3. Se probó forzar un modelo más caro (`kimi-k2.7-code` en vez de
+   `deepseek-v4-flash`) esperando mejor cumplimiento — **mismo % de fallos en
+   captura y peor en corrección visible**. Confirmó que el problema no era la
+   calidad del modelo sino la arquitectura: pedirle a la misma llamada que
+   "actúe" y "recuerde una obligación de fondo" a la vez, y que gane la
+   acción cuando el mensaje suena a un pedido real.
+
+**Conclusión:** un paso que debe ocurrir siempre, sin depender del criterio
+del modelo conversacional, no puede vivir dentro del prompt de ese modelo —
+necesita ser infraestructura determinística. De ahí el hook.
+
+### Arquitectura del hook
+
+- **Repo:** `docker/apps/gbrain/english_coach_hook/` (`HOOK.yaml` + `handler.py`)
+- **VPS:** `/root/.hermes/hooks/english-coach-capture/` (copia exacta, dueño `10000:10000`)
+- **Evento:** `agent:start` (gateway hook de Hermes — ver
+  `website/docs/user-guide/features/hooks.md` en el repo de Hermes) — se
+  dispara con el mensaje crudo, **antes** de que el agente conversacional
+  decida qué hacer. Corre dentro del mismo proceso Python del gateway (no es
+  un contenedor ni proceso nuevo); no bloquea ni afecta la respuesta normal.
+- **Filtro de idioma:** heurística local por lista de palabras (sin IA, sin
+  dependencias) — si el mensaje no parece predominantemente inglés, se
+  descarta gratis. Solo mensajes de plataformas de chat reales
+  (`telegram`, `discord`, `slack`, `whatsapp`, `signal`, `teams`,
+  `google_chat`) — se ignoran los eventos de `cron`/sistema.
+- **Clasificación:** llamada directa a OpenRouter (`openai/gpt-4o-mini`,
+  `response_format: json_object`, `temperature: 0`), **desacoplada del modelo
+  de chat de Hermes** (`deepseek-v4-flash`/`opencode-go`) — esto es clave:
+  al no competir con ninguna decisión de "actuar", esta llamada sí clasifica
+  de forma confiable (validado end-to-end tras el fix, ver abajo).
+- **Escritura a gbrain:** usa el SDK oficial `mcp` (ya instalado en el venv de
+  Hermes, `/opt/hermes/.venv`) contra `http://127.0.0.1:3131/mcp`, con el
+  mismo bearer token que usa Hermes (leído directo de
+  `/opt/data/config.yaml`, sin duplicar el secreto).
+- **Corrección visible:** el hook manda un mensaje aparte por la API de
+  Telegram (`sendMessage`) con máximo 3 errores — independiente de lo que
+  responda el agente principal a la tarea real del señor.
+- **Credenciales:** lee `/opt/data/.env` y `/opt/data/config.yaml`
+  directamente (no depende de variables de entorno heredadas del proceso).
+
+### ⚠️ Gotcha: `Path.home()` no es `/opt/data` dentro de `docker exec`
+
+Al probar el hook con `docker exec hermes python3 ...`, `Path.home()`
+resuelve a `/root` (exec corre como root, `HOME=/root`), no a `/opt/data`
+— aunque el proceso real del gateway sí tiene ese volumen como su hogar
+efectivo. Con eso, `_get_credentials()` no encontraba nada y el hook se
+saltaba en silencio (`skip: missing credentials` en el log). **Arreglo:**
+usar la ruta fija `Path("/opt/data")` en vez de `Path.home()` — es el mount
+point conocido y estable del volumen `~/.hermes`, sin importar qué usuario
+ejecute el proceso.
+
+### Validado end-to-end (2026-07-27)
+
+Tras el fix de credenciales, prueba directa con el mensaje que **0/3 veces**
+había funcionado por la vía del agente conversacional ("I want to apply to
+companies who are looking for developers with my skills" / variantes):
+el hook detectó y clasificó correctamente el error sutil `"companies who"` →
+`"companies that"` (categoría `registro`) que el agente nunca había pescado,
+y creó `english_entry` + 2 `english_error` correctamente enlazadas y
+etiquetadas. Log en
+`/root/.hermes/hooks/english-coach-capture/activity.log`.
+
+### Crons (Hermes, ver `hermes-agent/README.md` § gestión de crons)
+
+- **`Practica diaria de inglés`** (`5 7 * * *`, todos los días 7:05 AM COT,
+  justo después del resumen de tareas de las 7:00 AM) — invita al señor a
+  contar en inglés (texto o nota de voz) cómo piensa abordar el día. Dosis
+  mínima: una frase cuenta. Nunca reprocha un día sin entrada.
+- **`Reporte semanal de inglés`** (`0 18 * * 0`, domingos 6:00 PM COT) —
+  agrega los `english_error` de la semana en `english_pattern` (por
+  categoría, con estado `activo`/`mejorando`/`dominado`), calcula densidad de
+  error aproximada, lista vocabulario pendiente de repaso y crea un
+  `english_snapshot` para comparar semana a semana. Redacta el mensaje sin
+  culpa, con un solo foco sugerido para la semana siguiente.
+
+### Habito diario — reglas de diseño
+
+- Dosis mínima ridícula: una frase = día cumplido (la frecuencia construye el
+  hábito, no el volumen).
+- Sin culpa: un día sin entrada nunca se señala como fallo.
+- Alterna modalidad: texto y nota de voz, para practicar escritura y
+  pronunciación/listening por igual.
+- Captura todo, muestra poco: corregir 2-3 errores sostiene la motivación;
+  gbrain recibe todos porque el valor está en el agregado, no en la
+  corrección puntual.
+
 ## Estado de verificación (2026-07-24)
 
 - ✅ Build e imagen `gbrain-local` OK.

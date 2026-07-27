@@ -1,0 +1,8 @@
+name: english-coach-capture
+description: >
+  Detect messages written in English and, independent of whatever the main
+  agent decides to do with the message, correct + classify + capture the
+  errors into gbrain (deterministic, does not depend on the conversational
+  model remembering to do it).
+events:
+  - agent:start
