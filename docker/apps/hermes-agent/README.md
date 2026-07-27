@@ -363,6 +363,66 @@ afecta el modo `voice_only`, es decir, autoresponder con voz cuando el
 mensaje entrante ya es una nota de voz). Para "voz en cada respuesta" hay que
 mandar `/voice tts` una vez por chat.
 
+## Voz (STT): transcripción de notas de voz con Whisper vía OpenRouter (2026-07-26)
+
+Se configuró Hermes para que transcriba las notas de voz entrantes (Telegram,
+Discord, WhatsApp, Slack, Signal) usando Whisper a través de OpenRouter, en vez
+del Whisper local (`faster-whisper`) que trae por defecto.
+
+### Por qué no se usó `stt.provider: openai` con `base_url` a OpenRouter
+
+Hermes trae proveedores STT nativos (`local`, `groq`, `openai`, `mistral`,
+`xai`, `elevenlabs`, `deepinfra`) pero **no** un proveedor `openrouter` de
+primera clase (hay un issue abierto — y cerrado sin implementar —
+[`NousResearch/hermes-agent#24415`](https://github.com/NousResearch/hermes-agent/issues/24415)
+pidiendo justamente esto). La alternativa de apuntar el proveedor nativo
+`openai` a `base_url: https://openrouter.ai/api/v1` funcionaría, pero exige
+duplicar la API key de OpenRouter en texto plano dentro de `config.yaml`
+(`stt.openai.api_key`) porque la ruta que lee la key desde variables de
+entorno (`VOICE_TOOLS_OPENAI_KEY`/`OPENAI_API_KEY`) ignora cualquier
+`base_url` personalizado y siempre pega contra la OpenAI real. Para no
+duplicar el secreto (que ya vive en `/root/.hermes/.env` como
+`OPENROUTER_API_KEY`, usado también por el chat y por Kokoro TTS), se optó
+por el mismo mecanismo de "Custom command providers" que ya se usó para TTS.
+
+### Solución: proveedor STT de tipo `command`
+
+- **`/root/.hermes/scripts/openrouter_stt.py`** (dueño `10000:10000`, igual
+  que el resto de `~/.hermes`): recibe `(input_path, output_path)`, lee el
+  audio, llama a `POST https://openrouter.ai/api/v1/audio/transcriptions`
+  (endpoint compatible con la API de Whisper de OpenAI) con
+  `model: openai/whisper-1` y la misma `OPENROUTER_API_KEY` heredada del
+  entorno del proceso de Hermes — no hizo falta agregar ninguna key nueva.
+  Usa solo `urllib` de la librería estándar (sin dependencias nuevas en el
+  contenedor).
+- **No se fuerza el parámetro `language`**: Whisper detecta el idioma de
+  origen automáticamente, así que la misma configuración transcribe tanto
+  notas de voz en inglés como en español sin tocar nada por chat.
+- En **`/root/.hermes/config.yaml`**, bloque `stt:` con `provider: openrouter`
+  y `providers.openrouter` apuntando al script:
+
+```yaml
+stt:
+  provider: openrouter
+  providers:
+    openrouter:
+      type: command
+      command: "python3 /opt/data/scripts/openrouter_stt.py {input_path} {output_path}"
+      format: txt
+      timeout: 120
+```
+
+- Backup del config previo en `/root/.hermes/config.yaml.bak-stt` (la edición
+  se hizo con PyYAML dentro del contenedor para no romper el YAML, lo que
+  reescribe el archivo completo y pierde los comentarios `#` que tuviera,
+  aunque conserva todos los valores).
+
+### Verificado end-to-end (2026-07-26)
+
+Se mandó `/new` en el chat de Telegram con el bot (rota la sesión) y luego
+una nota de voz de prueba — transcrita e inyectada correctamente como texto
+en la conversación.
+
 ## Estado de verificación (2026-07-12)
 
 - ✅ Build exitoso (con el parche de syntax).
