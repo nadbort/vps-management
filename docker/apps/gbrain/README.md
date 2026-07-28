@@ -17,7 +17,7 @@ Telegram como `@NadbortBot`).
 | Ubicación | Qué |
 |---|---|
 | **Repo:** `docker/apps/gbrain/` | Dockerfile, entrypoint, docker-compose, `.env.example`, este README |
-| **VPS:** `/root/gbrain-docker/` | Copia de los archivos de arriba + `.env` real (con la key) + `hermes-mcp.token` |
+| **VPS:** `/root/gbrain-docker/` | Copia de los archivos de arriba + `.env` real (con la key) + `hermes-mcp.token` + `codex-mcp.token` |
 | **VPS:** `/root/.gbrain/` | **Datos persistentes** (volumen): `brain.pglite/` (la DB), `config.json`, tokens |
 
 La app corre en el VPS; el repo solo versiona la definición del contenedor. El `.env`
@@ -41,9 +41,12 @@ real y el token **no** se versionan (ver `.gitignore`).
 
 1. **`OPENROUTER_API_KEY`** → en `/root/gbrain-docker/.env` (inyectada al contenedor vía
    `env_file`). Es la misma key de OpenRouter que Hermes. Sirve para embeddings + síntesis.
-2. **Bearer token de MCP** (`gbrain_...`) → en `/root/gbrain-docker/hermes-mcp.token`
-   (chmod 600) y referenciado en `/root/.hermes/config.yaml` bajo `mcp_servers.gbrain.headers.Authorization`.
-   Es la credencial con la que **Hermes** se autentica contra el MCP de gbrain.
+2. **Bearer token de MCP** — uno **por agente consumidor** (no se comparten):
+   - Hermes: `/root/gbrain-docker/hermes-mcp.token` (chmod 600), referenciado en
+     `/root/.hermes/config.yaml` bajo `mcp_servers.gbrain.headers.Authorization`.
+   - Codex: `/root/gbrain-docker/codex-mcp.token` (chmod 600), persistido como
+     `GBRAIN_REMOTE_TOKEN` en `/root/.bashrc` (root) y referenciado en
+     `/root/.codex/config.toml` bajo `mcp_servers.gbrain.bearer_token_env_var`.
 
 ## Cómo se conectó a Hermes
 
@@ -65,6 +68,70 @@ cd /root/hermes-agent
 docker compose exec gateway hermes mcp list           # gbrain ✓ enabled
 docker compose exec gateway hermes mcp test gbrain     # conecta + descubre ~94 tools
 ```
+
+## Conectar otros agentes MCP (ej. Codex CLI)
+
+gbrain no está atado a Hermes — cualquier cliente MCP puede consultarlo. El patrón
+general para agregar un agente nuevo:
+
+1. **Mintear un token dedicado** para ese agente (no reusar el de Hermes — así se
+   puede revocar uno sin afectar a los demás): ver "Ejecutar un comando CLI de
+   gbrain" más abajo, con `gbrain auth create <nombre-del-agente>`.
+2. **Wire del lado del agente.** gbrain trae ayuda nativa para esto:
+   `gbrain connect http://127.0.0.1:3131/mcp --token <t> --agent <claude-code|codex|perplexity|generic>`
+   — sin `--install` solo IMPRIME el bloque de config correcto (útil si `gbrain` y el
+   agente no comparten filesystem/proceso, como aquí: `gbrain` vive dentro del
+   contenedor y Codex en el host). Con `--install` (solo claude-code/codex) lo
+   escribiría automáticamente, pero requiere el CLI de `gbrain` instalado en el mismo
+   host que el agente — no es nuestro caso (Bun queda aislado en el contenedor a
+   propósito, ver "Arquitectura").
+
+### Codex CLI (instalado en el VPS, a nivel root)
+
+Codex ya corre en el mismo host que gbrain, así que la conexión es directa por
+loopback — sin túnel, sin exponer nada nuevo.
+
+```bash
+# 1) Mintear token dedicado "codex" (ver procedimiento completo mas abajo)
+# 2) Persistir el token para que Codex lo lea en cada sesion
+echo 'export GBRAIN_REMOTE_TOKEN=gbrain_...' >> /root/.bashrc
+export GBRAIN_REMOTE_TOKEN=gbrain_...
+
+# 3) Registrar el server con el propio comando de Codex (escribe ~/.codex/config.toml)
+codex mcp add gbrain --url http://127.0.0.1:3131/mcp --bearer-token-env-var GBRAIN_REMOTE_TOKEN
+```
+
+Luego, en `/root/.codex/config.toml`, bajo `[mcp_servers.gbrain]`, agregar:
+
+```toml
+default_tools_approval_mode = "auto"
+```
+
+(gbrain es personal/de confianza — sin esto Codex pediría aprobación interactiva para
+cada tool call de gbrain).
+
+Verificar:
+
+```bash
+codex mcp list          # gbrain … enabled
+codex mcp get gbrain    # confirma url + bearer_token_env_var
+```
+
+**Uso normal (interactivo):** corre `codex` y pídele que consulte gbrain — funciona
+igual que con Hermes.
+
+**⚠️ Limitación conocida — `codex exec` (modo headless):** en esta versión de Codex
+(0.145.0) las llamadas MCP se auto-cancelan SIEMPRE en `codex exec`
+("`user cancelled MCP tool call`"), sin importar `default_tools_approval_mode` — es un
+bug abierto de Codex, no un problema de esta config
+([openai/codex#24135](https://github.com/openai/codex/issues/24135)): en modo
+no-interactivo no hay canal para aprobar la tool call, y Codex la cancela en vez de
+auto-aprobarla. Confirmado con `codex mcp list`/`get` (wiring correcto) y con `--json`
+(la llamada sí llega a gbrain, se cancela después). El único workaround documentado
+hoy es `--dangerously-bypass-approvals-and-sandbox`, que quita el sandboxing de **toda**
+la invocación (no solo de gbrain) — mismo nivel de riesgo que el `--yolo` de Hermes,
+pero de alcance más amplio; úsalo solo si de verdad necesitas Codex 100% headless
+(ej. un cron al estilo Hermes) y de forma deliberada, no como default.
 
 ## ⚠️ Gotcha: PGLite es de conexión única + lock stale en contenedor
 
@@ -336,3 +403,8 @@ etiquetadas. Log en
 - ✅ Zona horaria COT (2026-07-24): `TZ=America/Bogota` en el `docker-compose.yml` de gbrain
   + `timezone` en el config de Hermes, para que "hoy" no salte de día a las 7 PM Colombia.
 - ⏳ "Dream cycle" / autopilot: desactivado a propósito (control de costo).
+- ✅ Codex CLI (root, mismo VPS) conectado por MCP: token dedicado `codex-mcp.token`,
+  `codex mcp add` + `default_tools_approval_mode = "auto"`. `codex mcp list`/`get`
+  confirman el wiring; llamada real a `get_brain_identity` llegó a gbrain (verificado
+  con `--json`). Limitación conocida: `codex exec` (headless) auto-cancela las tool
+  calls MCP — bug abierto de Codex (openai/codex#24135), no afecta el uso interactivo.
