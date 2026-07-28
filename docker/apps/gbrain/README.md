@@ -120,6 +120,37 @@ codex mcp get gbrain    # confirma url + bearer_token_env_var
 **Uso normal (interactivo):** corre `codex` y pídele que consulte gbrain — funciona
 igual que con Hermes.
 
+### ⚠️ Gotcha: la app de escritorio de Codex (conexión remota) NO hereda `.bashrc`
+
+Si usas la **app de escritorio de ChatGPT/Codex** con un "Proyecto" apuntando a este VPS
+(conexión remota tipo SSH, no una sesión interactiva tuya), lanza su propio demonio
+`codex app-server` en el VPS — y ese proceso **no pasa por un shell interactivo**, así
+que `export GBRAIN_REMOTE_TOKEN=...` en `/root/.bashrc` (que sí sirve para `ssh` +
+`codex` a mano) **no lo ve**. Sin el token, la tool call a gbrain falla en silencio y
+Codex puede "rodear" el problema preguntándole a Hermes en vez de llamar a gbrain
+directamente — confuso, porque parece que funciona pero no está usando el MCP.
+
+**Arreglo:** además de `.bashrc`, persistir el token en `/etc/environment` (sin
+`export`, formato `KEY=value`) — lo carga `pam_env.so` en **toda** sesión SSH,
+interactiva o no (confirmado activo en `/etc/pam.d/sshd` de este VPS):
+
+```bash
+echo "GBRAIN_REMOTE_TOKEN=$(cat /root/gbrain-docker/codex-mcp.token)" >> /etc/environment
+```
+
+Solo aplica a sesiones **nuevas**. El proceso `codex app-server` que ya esté corriendo
+hay que reiniciarlo para que lo recoja:
+
+```bash
+ps aux | grep -iE 'codex app-server|codex-code-mode-host' | grep -v grep   # ver PIDs
+kill -TERM <pids...>                                                       # sin systemd de por medio
+# reconectar el proyecto hetzner-vps desde la app de escritorio → arranca un
+# proceso nuevo, ahora con el token en su entorno.
+```
+
+Verificar que una sesión SSH nueva ya lo ve: `ssh hetzner-vps 'echo -n "$GBRAIN_REMOTE_TOKEN" | wc -c'`
+(debe imprimir 71, la longitud del token — nunca lo imprimas completo en logs).
+
 **⚠️ Limitación conocida — `codex exec` (modo headless):** en esta versión de Codex
 (0.145.0) las llamadas MCP se auto-cancelan SIEMPRE en `codex exec`
 ("`user cancelled MCP tool call`"), sin importar `default_tools_approval_mode` — es un
@@ -408,3 +439,7 @@ etiquetadas. Log en
   confirman el wiring; llamada real a `get_brain_identity` llegó a gbrain (verificado
   con `--json`). Limitación conocida: `codex exec` (headless) auto-cancela las tool
   calls MCP — bug abierto de Codex (openai/codex#24135), no afecta el uso interactivo.
+- ✅ Gotcha encontrado y resuelto (2026-07-28): el `codex app-server` que lanza la app de
+  escritorio (conexión remota al VPS) no heredaba `GBRAIN_REMOTE_TOKEN` (no pasa por
+  `.bashrc`). Persistido también en `/etc/environment` (vía `pam_env.so`, confirmado
+  activo para sshd); demonio viejo terminado, sesión SSH nueva confirma el token visible.
