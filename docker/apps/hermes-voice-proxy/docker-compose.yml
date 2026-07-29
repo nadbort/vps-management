@@ -1,0 +1,26 @@
+# hermes-voice-proxy — TTS/STT para la app de escritorio. Ver README.md.
+services:
+  voice-proxy:
+    build: .
+    image: hermes-voice-proxy
+    container_name: hermes-voice-proxy
+    # network_mode: host → liga 127.0.0.1:9121 (loopback). Igual criterio que
+    # gbrain: NO cambiar a bridge+ports, el server liga 127.0.0.1 dentro del
+    # contenedor y un port-publish no lo alcanzaria. Se accede por tunel SSH.
+    network_mode: host
+    env_file: .env                  # OPENROUTER_API_KEY + API_SERVER_KEY
+    environment:
+      - VOICE_PROXY_HOST=127.0.0.1
+      - VOICE_PROXY_PORT=9121
+      - SCRIPTS_DIR=/scripts
+      - TTS_SCRIPT_NAME=grok_tts.py
+      - STT_SCRIPT_NAME=openrouter_stt.py
+      - TTS_VOICE=leo               # == tts.providers.grok.voice en config.yaml
+      - TZ=America/Bogota
+    volumes:
+      # Los MISMOS scripts que usa el gateway para Telegram, read-only. Esto es
+      # lo que garantiza que la voz de la app sea identica a la de Telegram.
+      - /root/.hermes/scripts:/scripts:ro
+    restart: unless-stopped
+    mem_limit: 512m
+    cpus: "1.0"

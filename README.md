@@ -11,6 +11,9 @@ administrando el servidor sin perder contexto.
 3. [`vps/state.md`](vps/state.md) — qué está corriendo AHORA MISMO en el VPS (fuente de verdad, actualizar cada vez que algo cambia).
 4. [`vps/rclone-gdrive.md`](vps/rclone-gdrive.md) — montaje de Google Drive en `/mnt/gdrive` (infra a nivel de sistema, la usa Jellyfin).
 5. [`docker/apps/`](docker/apps/) — una carpeta por aplicación desplegada, con su propia config y notas.
+6. [`desktop/`](desktop/) — clientes que corren FUERA del VPS (en la máquina del
+   usuario), no en el servidor. Hoy: [`hermes-desktop`](desktop/hermes-desktop/README.md),
+   la app de chat por texto y voz con Hermes.
 
 ## Filosofía de este proyecto
 

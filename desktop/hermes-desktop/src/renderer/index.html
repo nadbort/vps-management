@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; media-src blob:; img-src 'self' data:;"
+    />
+    <title>Hermes</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <!-- Pantalla de conexion / primera ejecucion -->
+    <section id="setup" class="setup">
+      <div class="setup-card">
+        <h1>Hermes</h1>
+        <p class="muted">Conexion al VPS por tunel SSH cifrado.</p>
+
+        <label for="sshHost">Alias SSH</label>
+        <input id="sshHost" type="text" spellcheck="false" placeholder="hetzner-vps" />
+        <p class="hint">El mismo alias de <code>~/.ssh/config</code> que usa en la terminal.</p>
+
+        <div class="key-row">
+          <span id="keyStatus" class="pill pill-warn">Sin credencial</span>
+          <button id="fetchKey" class="btn-secondary">Obtener del VPS</button>
+        </div>
+        <p class="hint">
+          La credencial se lee por SSH y se guarda cifrada en su perfil de usuario. No hace falta
+          copiarla a mano.
+        </p>
+
+        <button id="connect" class="btn-primary">Conectar</button>
+        <p id="setupError" class="error" hidden></p>
+      </div>
+    </section>
+
+    <!-- App principal -->
+    <section id="app" class="app" hidden>
+      <header class="topbar">
+        <div class="brand">Hermes</div>
+        <div class="topbar-right">
+          <label class="toggle">
+            <input id="ttsToggle" type="checkbox" checked />
+            <span>Responder con voz</span>
+          </label>
+          <span id="kokoroStatus" class="pill pill-warn" hidden></span>
+          <button id="newSession" class="btn-ghost" title="Empezar una conversacion nueva">Nueva</button>
+          <span id="status" class="pill pill-ok">Conectado</span>
+        </div>
+      </header>
+
+      <main id="messages" class="messages" aria-live="polite"></main>
+
+      <div id="toolStrip" class="tool-strip" hidden></div>
+
+      <footer class="composer">
+        <button id="ptt" class="ptt" title="Mantenga pulsado para hablar (o mantenga la barra espaciadora)">
+          <span class="ptt-dot"></span>
+          <span id="pttLabel">Hablar</span>
+        </button>
+        <textarea
+          id="input"
+          rows="1"
+          placeholder="Escriba su encomienda, o mantenga pulsado Hablar..."
+          spellcheck="false"
+        ></textarea>
+        <button id="send" class="btn-primary btn-send">Enviar</button>
+      </footer>
+    </section>
+
+    <script src="app.js"></script>
+  </body>
+</html>

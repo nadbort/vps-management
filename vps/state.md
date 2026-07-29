@@ -4,7 +4,7 @@
 > cambies o elimines algo en el servidor. Si algo aquí no coincide con lo que ves al
 > conectarte (`docker ps -a`), confía en el servidor y corrige este archivo.
 
-Última auditoría: **2026-07-12**
+Última auditoría: **2026-07-28**
 
 ## Aplicaciones corriendo en Docker
 
@@ -12,12 +12,23 @@
 |---|---|---|---|---|---|
 | n8n | `/root/n8n-docker` | 5678 | `n8n.testingnad.space` (vía NPM) | Corriendo (preexistente) | Ver [`docker/apps/n8n/README.md`](../docker/apps/n8n/README.md) |
 | Nginx Proxy Manager | `/root/npm-docker` | 80, 81, 443 | — (es el proxy) | Corriendo (preexistente) | Ver [`docker/apps/nginx-proxy-manager/README.md`](../docker/apps/nginx-proxy-manager/README.md) |
-| Hermes Agent | `/root/hermes-agent` | host network (gateway); dashboard solo en `127.0.0.1:9119` | — | Corriendo, Telegram conectado (modelo `gpt-4o-mini`, sin créditos para modelos más caros) | Ver [`docker/apps/hermes-agent/README.md`](../docker/apps/hermes-agent/README.md) |
+| Hermes Agent | `/root/hermes-agent` | host network; dashboard en `127.0.0.1:9119`, API server en `127.0.0.1:9120` (ambos loopback) | — | Corriendo, Telegram conectado. Modelo `deepseek-v4-flash` vía `opencode-go`. API server habilitado para la app de escritorio | Ver [`docker/apps/hermes-agent/README.md`](../docker/apps/hermes-agent/README.md) |
+| gbrain (MCP) | `/root/gbrain-docker` | `127.0.0.1:3131` (loopback) | — | Corriendo. Segundo cerebro de Hermes (PGLite + embeddings). Lo consumen Hermes, Codex CLI y el coach de inglés | Ver [`docker/apps/gbrain/README.md`](../docker/apps/gbrain/README.md) |
+| Hermes voice-proxy | `/root/hermes-voice-proxy` | `127.0.0.1:9121` (loopback) | — | Corriendo. TTS/STT para la app de escritorio; ejecuta los mismos scripts que usa Telegram | Ver [`docker/apps/hermes-voice-proxy/README.md`](../docker/apps/hermes-voice-proxy/README.md) |
 | Jellyfin | `/root/jellyfin-docker` | `127.0.0.1:8096` (proxeado por NPM) | `nadtube.testingnad.space` (HTTPS) | Corriendo; lee cursos de Google Drive; accesible públicamente con login | Ver [`docker/apps/jellyfin/README.md`](../docker/apps/jellyfin/README.md) |
 | Qdrant | `/root/qdrant-docker` | `127.0.0.1:6333` | — (interno, solo n8n le habla) | Corriendo; base vectorial del sistema RAG de cursos | Ver [`docker/apps/course-rag/README.md`](../docker/apps/course-rag/README.md) |
 | Course RAG (indexador) | `/root/course-rag/indexer` | — (contenedor on-demand, no queda corriendo) | — | Indexa `.srt` → Qdrant. Se corre manualmente (`docker compose run --rm indexer`) | Ver [`docker/apps/course-rag/README.md`](../docker/apps/course-rag/README.md) |
 | Course RAG (chat) | Workflow de n8n `Buscador de Cursos (RAG)` | vía n8n (5678/webhook) | `n8n.testingnad.space/webhook/...` | Corriendo, publicado y probado end-to-end. **Sin autenticación** (pendiente) | Ver [`docker/apps/course-rag/README.md`](../docker/apps/course-rag/README.md) |
 | In-Apps Builder | `/root/inapps-builder-docker` | ninguno (aislado; solo `npm-docker_default`) | `inapps.testingnad.space` (HTTPS, Let's Encrypt) | Corriendo. Constructor visual (React SPA) de in-apps Braze tipo Raspa y Gana; sin backend, todo en localStorage del navegador | Ver [`docker/apps/inapps-builder/README.md`](../docker/apps/inapps-builder/README.md) |
+
+## Clientes fuera del VPS
+
+- **Hermes Desktop** (Windows, en la máquina del señor, no en el servidor):
+  chat por texto y voz push-to-talk contra Hermes. Llega al VPS por túnel SSH
+  (`19120→9120` API, `19121→9121` voz); no hay nada publicado a internet.
+  Ver [`desktop/hermes-desktop/README.md`](../desktop/hermes-desktop/README.md).
+- **Codex CLI / app de escritorio de Codex**: conectados a gbrain por MCP.
+  Ver [`docker/apps/gbrain/README.md`](../docker/apps/gbrain/README.md).
 
 ## Infraestructura a nivel de sistema (no-Docker)
 
@@ -35,6 +46,9 @@
 - El indexador de Course RAG (contenedor on-demand, no queda corriendo) se conecta
   a ambas redes para poder hablarle a Qdrant y a Jellyfin.
 - Hermes usa `network_mode: host` (no crea red propia, comparte la red del host).
+- gbrain y el voice-proxy también usan `network_mode: host`: ligan `127.0.0.1`
+  dentro del contenedor, así que **no** se pueden pasar a `bridge` + `ports`
+  (un port-publish no alcanzaría un socket en loopback).
 
 ## Convención de carpetas en el VPS
 

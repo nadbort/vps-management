@@ -260,7 +260,7 @@ Chat sí están cableados directamente en `docker-compose.yml` (`TEAMS_*`,
 `GOOGLE_CHAT_*`) — para esas dos plataformas basta con descomentar las líneas en
 `docker-compose.yml` y poner los valores en `/root/hermes-agent/.env`.
 
-## Voz (TTS): Kokoro-82M vía OpenRouter (2026-07-24)
+## Voz (TTS): Kokoro-82M vía OpenRouter (2026-07-24) — ⚠️ reemplazado, ver sección siguiente
 
 Se configuró texto-a-voz para que Hermes pueda responder con nota de voz en
 Telegram (además del texto, que siempre se manda).
@@ -363,6 +363,214 @@ afecta el modo `voice_only`, es decir, autoresponder con voz cuando el
 mensaje entrante ya es una nota de voz). Para "voz en cada respuesta" hay que
 mandar `/voice tts` una vez por chat.
 
+## Voz (TTS): migración de Kokoro-82M a Qwen-Audio-3.0-TTS Flash (2026-07-27) — ⚠️ reemplazado, ver sección siguiente
+
+Se cambió el modelo de TTS a petición del usuario, de `hexgrad/kokoro-82m` a
+**`qwen/qwen-audio-3.0-tts-flash`** (Alibaba, vía la misma DashScope Speech
+Synthesizer API expuesta en OpenRouter). El mecanismo sigue siendo el mismo
+"Custom command provider" de Hermes descrito arriba — solo cambió el script y
+el bloque `tts.providers` de `config.yaml`.
+
+### Mismo gotcha de formato que con Kokoro
+
+Antes de tocar nada se probó directamente contra
+`POST https://openrouter.ai/api/v1/audio/speech` con
+`model: qwen/qwen-audio-3.0-tts-flash` pidiendo los cuatro `response_format`
+que Hermes podría pedir:
+
+| `response_format` | Resultado |
+|---|---|
+| `mp3` | `HTTP 200`, audio válido (ID3 + LAME) |
+| `pcm` | `HTTP 200`, audio crudo válido |
+| `opus` | `HTTP 400 ZodError` |
+| `wav` | `HTTP 400 ZodError` |
+
+Igual que con Kokoro, el endpoint de audio de OpenRouter **solo acepta `mp3`
+o `pcm`** sin importar qué formatos soporte el modelo subyacente de forma
+nativa (el issue nativo de Hermes para Qwen-Audio-3.0-TTS,
+[`NousResearch/hermes-agent#68538`](https://github.com/NousResearch/hermes-agent/issues/68538),
+sí habla de Opus nativo — pero eso es para una implementación de proveedor
+nativo hablando directo con DashScope, no aplica pasando por el endpoint
+OpenAI-compatible de OpenRouter). Se mantuvo `response_format: "mp3"` +
+`voice_compatible: true` para que Hermes siga convirtiendo a Opus/OGG con
+`ffmpeg` y entregue burbuja de voz nativa en Telegram.
+
+### Cambios aplicados
+
+- **`/root/.hermes/scripts/qwen_tts.py`** (dueño `10000:10000`, mismos
+  permisos que `kokoro_tts.py`): copia de `kokoro_tts.py` con `DEFAULT_MODEL
+  = "qwen/qwen-audio-3.0-tts-flash"` y `DEFAULT_VOICE = "loongjohn"`. La
+  función `clean_text_for_tts()` (markdown, menciones, emojis) se dejó
+  igual — el problema que resolvía (fonemizador leyendo `@`/emojis/markdown
+  literalmente) no es específico de Kokoro. Copia versionada en
+  `docker/apps/hermes-agent/scripts/qwen_tts.py` de este repo.
+- **`/root/.hermes/config.yaml`**, bloque `tts:` → `provider: qwen` (antes
+  `kokoro`) y nuevo `providers.qwen` apuntando al script nuevo. El bloque
+  `providers.kokoro` **se dejó intacto** (no se borró `kokoro_tts.py` del
+  VPS) para poder revertir con un solo cambio de `provider:` si hiciera
+  falta. Backup del config previo en `/root/.hermes/config.yaml.bak-qwen-tts`.
+- Voz: **`loongjohn`**. El modelo trae solo dos voces en el tier Flash vía
+  OpenRouter (`loongjohn`, `longanhuan_v3.6`) — no hay tabla oficial de
+  género/idioma por voz en la ficha de OpenRouter, se eligió `loongjohn` por
+  ser la voz por defecto documentada (análoga a la elección de `em_alex` en
+  Kokoro) y porque Qwen-Audio-3.0-TTS es multilingüe (16 idiomas incluyendo
+  español) por diseño, no por voz dedicada por idioma. Si la voz no calza
+  bien con la persona de mayordomo de `SOUL.md`, la alternativa es
+  `longanhuan_v3.6` (cambiar `voice:` en `providers.qwen` y `docker compose
+  restart gateway`).
+
+### Verificado end-to-end (2026-07-27)
+
+```bash
+docker compose exec gateway hermes -z 'Usa la herramienta text_to_speech para decir: ...' --safe-mode
+```
+
+Generó un `.ogg`; confirmado con `ffprobe` → `codec_name=opus`,
+`format_name=ogg`, audio de duración coherente con el texto. Falta probar en
+una nota de voz real de Telegram (`/voice tts`) para evaluar la calidad de la
+voz en español en producción — la verificación de arriba solo confirma que
+la tubería técnica (OpenRouter → mp3 → ffmpeg → Opus/OGG) funciona.
+
+## Voz (TTS): condensar el texto antes de sintetizarlo, para gastar menos en la API (2026-07-27)
+
+Pedido del usuario: que la voz responda más directo y puntual que el texto
+completo, para ahorrar en el consumo de la API de TTS (se cobra por
+caracter/token de audio, mucho más caro que un modelo de texto barato). El
+texto que se manda al chat no cambia — solo lo que se sintetiza.
+
+### Por qué no se resolvió a nivel de prompt (SOUL.md) ni a nivel de Hermes
+
+La primera idea — decirle al agente "cuando vayas a responder con voz, sé
+breve" — no funciona porque **el agente no tiene forma de saber, desde el
+contexto de la conversación, si el chat actual tiene `/voice tts` o `/voice
+on` activado**: ese estado vive en `~/.hermes/gateway_voice_mode.json`, del
+lado del gateway, y no se inyecta en el system prompt (comprobado
+revisando `agent/system_prompt.py` y `agent/prompt_builder.py` — cero
+menciones a `voice_mode`/`auto_tts`).
+
+En el código del gateway (`gateway/run.py`, `_send_voice_reply` /
+`_should_send_voice_reply`, y el path análogo en
+`gateway/platforms/base.py` para auto-TTS al responder una nota de voz
+entrante) Hermes **manda automáticamente la respuesta de texto completa**
+(limpiada de markdown, truncada a 4000 caracteres) al proveedor de TTS
+configurado, cada vez que el modo de voz del chat está activo — a menos que
+el propio agente ya haya llamado la herramienta `text_to_speech` en ese
+turno (hay un chequeo de dedup, `has_agent_tts`, que en ese caso deja pasar
+lo que el agente ya generó). Arreglar esto "bien" implicaría parchear
+`gateway/run.py` (archivo grande y sensible del core de mensajería, no un
+one-liner como el pin de `# syntax=` o el `TZ` — se perdería en cada `git
+pull` y habría que revalidarlo cada vez). Se descartó por riesgo/beneficio.
+
+### Solución: condensar dentro de nuestro propio script de TTS
+
+Como Hermes le entrega el texto a sintetizar a `qwen_tts.py` sin importar
+qué disparó la síntesis (auto-TTS del framework o llamada explícita del
+agente), la condensación se metió **ahí**, después de `clean_text_for_tts()`
+y antes de armar el request de audio:
+
+- Si el texto ya limpio mide `<= 220` caracteres (~1-2 frases), se manda tal
+  cual — no vale la pena otra llamada de red.
+- Si es más largo, se hace una llamada a
+  `POST https://openrouter.ai/api/v1/chat/completions` con
+  **`qwen/qwen3-8b`** (barato: ~$0.0000005/token, elegido solo por precio —
+  no tiene que ver con que el TTS también sea Qwen) pidiéndole reescribir el
+  mensaje en el mismo idioma y el mismo tono formal de mayordomo, reducido a
+  1-3 frases directas. El resultado (con comillas envolventes despojadas por
+  si el modelo las agrega) es lo que se sintetiza.
+- Si la llamada de condensación falla por cualquier motivo (red, formato de
+  respuesta inesperado, etc.), se cae de vuelta al texto completo — nunca se
+  bloquea la generación de audio por un fallo en este paso.
+- `providers.qwen.timeout` en `config.yaml` se subió de `60` a `90` para
+  dar margen a las dos llamadas de red en serie (condensar + sintetizar).
+
+### Verificado end-to-end (2026-07-27)
+
+Se le pidió al agente sintetizar un texto de prueba de ~620 caracteres (6
+oraciones) **indicándole explícitamente que no lo resumiera él mismo y lo
+pasara tal cual a la herramienta**, para aislar que la condensación viene
+del script y no de que el LLM ya decidiera acortar. El `.ogg` resultante
+midió **18.4 s** (`ffprobe -show_entries format=duration`) — muy por debajo
+de los ~45-50 s que tomaría leer el texto completo a ritmo normal, y sin
+ningún `TTS condensation failed` en `docker compose logs gateway`, señal de
+que la condensación corrió sin errores.
+
+## Voz (TTS): migración de Qwen-Audio-3.0-TTS Flash a Grok Voice TTS 1.0 (2026-07-27)
+
+Segundo cambio de modelo de TTS en el mismo día, a petición del usuario: de
+`qwen/qwen-audio-3.0-tts-flash` a **`x-ai/grok-voice-tts-1.0`** (xAI, vía
+OpenRouter), buscando que la voz suene bien tanto en español como en inglés
+— relevante porque Hermes ya habla los dos idiomas con el señor (persona de
+mayordomo en español + el coach de inglés, ver más abajo). El mecanismo de
+"Custom command provider" y el pre-pass de condensación de texto (ver
+sección anterior) se mantienen intactos — solo cambia el script y el bloque
+`tts.providers` de `config.yaml`.
+
+### Por qué este modelo
+
+La ficha de OpenRouter para `x-ai/grok-voice-tts-1.0` documenta **20+
+idiomas con detección automática de idioma** y 5 voces integradas (`eve`,
+`ara`, `rex`, `sal`, `leo`) — a diferencia de Qwen-Audio-3.0-TTS Flash, que
+en el tier Flash vía OpenRouter solo trae 2 voces sin garantía documentada
+de calidad pareja en español e inglés. No se pudo verificar de oído la
+calidad real de cada idioma en este entorno (sin reproductor de audio) —
+solo que la síntesis se completa con éxito para texto en ambos idiomas (ver
+"Verificado end-to-end" abajo). Si el señor nota que un idioma suena peor
+que el otro, hay que probar las otras 4 voces.
+
+### Mismo gotcha de formato, otra vez
+
+Se repitió la prueba directa contra
+`POST https://openrouter.ai/api/v1/audio/speech` con
+`model: x-ai/grok-voice-tts-1.0` para los mismos 4 `response_format`:
+
+| `response_format` | Resultado |
+|---|---|
+| `mp3` | `HTTP 200`, audio válido |
+| `pcm` | `HTTP 200`, audio crudo válido |
+| `opus` | `HTTP 400 ZodError` |
+| `wav` | `HTTP 400 ZodError` |
+
+Confirma que la restricción de `opus`/`wav` es del endpoint de audio de
+OpenRouter en general, no de un modelo en particular (ya van tres modelos
+distintos —Kokoro, Qwen, Grok— con el mismo resultado). Se mantiene
+`response_format: "mp3"` + `voice_compatible: true` para la conversión a
+Opus/OGG vía `ffmpeg`.
+
+### Cambios aplicados
+
+- **`/root/.hermes/scripts/grok_tts.py`** (dueño `10000:10000`, mismos
+  permisos que los scripts anteriores): copia de `qwen_tts.py` —
+  `clean_text_for_tts()` y `condense_for_speech()` sin cambios— con
+  `DEFAULT_MODEL = "x-ai/grok-voice-tts-1.0"` y `DEFAULT_VOICE = "leo"`.
+  Copia versionada en `docker/apps/hermes-agent/scripts/grok_tts.py` de este
+  repo.
+- **`/root/.hermes/config.yaml`**, bloque `tts:` → `provider: grok` (antes
+  `qwen`) y nuevo `providers.grok`, con `timeout: 90` desde el inicio (ya se
+  sabía del cambio anterior que hacen falta ~90s para condensar + sintetizar
+  en serie). Los bloques `providers.kokoro` y `providers.qwen` **se dejaron
+  intactos** para poder revertir con un solo cambio de `provider:`. Backup
+  del config previo en `/root/.hermes/config.yaml.bak-grok-tts`.
+- Voz: **`leo`**. Elegida sin poder escuchar audio en este entorno — el
+  nombre y el tono (descrito externamente como "authoritative") calzan mejor
+  con la persona de mayordomo formal de `SOUL.md` que `eve` (el default
+  documentado de xAI, descrito como "energetic"), pero es una elección sin
+  verificación real de oído. Si no calza, alternativas: `eve`, `ara`, `rex`,
+  `sal` (cambiar `voice:` en `providers.grok` y `docker compose restart
+  gateway`).
+
+### Verificado end-to-end (2026-07-27)
+
+```bash
+docker compose exec gateway hermes -z 'Usa la herramienta text_to_speech dos veces: una en español, otra en inglés...' --safe-mode
+```
+
+Generó dos `.ogg` (uno por idioma); ambos confirmados con `ffprobe` →
+`codec_name=opus`, `format_name=ogg`, duraciones de ~4s coherentes con
+frases cortas. Sin errores en `docker compose logs gateway`. Falta que el
+señor confirme de oído, en Telegram, que la voz `leo` suena bien en los dos
+idiomas — la verificación técnica de arriba solo confirma que la tubería
+(OpenRouter → mp3 → ffmpeg → Opus/OGG) funciona para ambos.
+
 ## Voz (STT): transcripción de notas de voz con Whisper vía OpenRouter (2026-07-26)
 
 Se configuró Hermes para que transcriba las notas de voz entrantes (Telegram,
@@ -423,6 +631,90 @@ Se mandó `/new` en el chat de Telegram con el bot (rota la sesión) y luego
 una nota de voz de prueba — transcrita e inyectada correctamente como texto
 en la conversación.
 
+## ⚠️ Se perdió la config de STT + causa raíz: `HERMES_UID=0` deja al gateway sin acceso a su propio home (2026-07-27/28)
+
+El señor reportó que el STT "no está funcionando como ayer". Al revisar
+`/root/.hermes/config.yaml`, el bloque `stt.provider: openrouter` +
+`stt.providers.openrouter` de la sección anterior **había desaparecido por
+completo** — de vuelta a los defaults de fábrica (`local`/`openai` sin
+`provider:` explícito) — y el script `/root/.hermes/scripts/openrouter_stt.py`
+ya no existía en disco. Tampoco existía el backup
+`config.yaml.bak-stt` que la sección anterior dice haber creado. No se pudo
+determinar el momento exacto ni el mecanismo preciso que lo borró, pero la
+causa raíz encontrada más abajo es la sospechosa más probable.
+
+### Restauración del STT
+
+Como no se conservó el código original de `openrouter_stt.py` (el README
+solo documentaba su comportamiento, no el archivo), se reescribió desde cero
+siguiendo la misma descripción: multipart/form-data a
+`POST https://openrouter.ai/api/v1/audio/transcriptions` con
+`model: openai/whisper-1`, usando solo `urllib` de la librería estándar.
+Verificado primero con `curl` directo (subida multipart de un audio de
+prueba) y luego end-to-end con un **round-trip**: se generó un audio con
+`text_to_speech` a partir de una frase conocida, se transcribió con
+`transcribe_audio()` (llamado directo en Python, cargando el dotenv real vía
+`hermes_cli.env_loader.load_hermes_dotenv()` para tener la API key en
+`os.environ` igual que el proceso real) y el texto transcrito coincidió
+exactamente con el original — confirmando `'provider': 'openrouter'` en el
+resultado. Config restaurado con `stt.provider: openrouter` +
+`stt.providers.openrouter`, backup en
+`/root/.hermes/config.yaml.bak-stt-restore`.
+
+### Causa raíz encontrada de pura casualidad: permisos rotos en `/root/.hermes`
+
+Al revisar logs tras el restart tocó algo mucho más serio, sin relación
+directa con STT: `docker compose logs gateway` mostraba
+`ERROR cron.scheduler_provider: Cron tick error: [Errno 13] Permission
+denied: '/opt/data/cron'`, `PermissionError: ... '/opt/data/auth.json'` y
+`gateway.run: kanban dispatcher: tick failed` — es decir, **el cron
+(incluidos los recordatorios diarios/semanales de tareas de gbrain) y el
+archivo de autenticación llevaban rato fallando en silencio**, sin relación
+con el STT.
+
+Diagnóstico: `/root/hermes-agent/.env` tiene desde el 12 de julio
+`HERMES_UID=0` / `HERMES_GID=0` (ver § "Nota sobre HERMES_UID/HERMES_GID"
+más arriba — un intento original de alinear con el host, que ya entonces se
+documentó como "no tomó efecto"). Pero **`docker-compose.yml` sí usa esas
+variables** para un hook de `s6-overlay` que remapea al usuario interno
+`hermes`. En la práctica el proceso real del gateway (confirmado con
+`ps aux` dentro del contenedor: `hermes gateway run --replace` corre como
+usuario `hermes`, uid **10000**, nunca root) — pero **partes de
+`/root/.hermes` terminaron con dueño `root:root`** (el directorio raíz
+mismo, `cron/`, `memories/`, `skills/` — no todos los archivos, mezcla
+rara), dejando al proceso real (uid 10000) sin poder entrar a esas rutas.
+No se pudo confirmar el mecanismo exacto que hace el chown a root (el hook
+de remap de usuario documentado en `docker-compose.yml` dice remapear el
+*usuario*, no debería tocar la propiedad de archivos ya existentes en el
+volumen) — pero el patrón encaja: con `HERMES_UID=0`, cualquier proceso
+que corra como root dentro del contenedor (p.ej. un `docker compose exec`
+sin usuario explícito, que por defecto entra como root) y escriba/reescriba
+archivos en `/opt/data` los deja con dueño root, y algo en ese flujo alcanzó
+también a los directorios.
+
+**Arreglo aplicado:**
+
+```bash
+chown -R 10000:10000 /root/.hermes
+sed -i 's/^HERMES_UID=0$/HERMES_UID=10000/; s/^HERMES_GID=0$/HERMES_GID=10000/' /root/hermes-agent/.env
+cd /root/hermes-agent && docker compose restart gateway
+```
+
+Verificado: tras el restart, `/root/.hermes` y sus subdirectorios siguieron
+en `10000:10000` (antes del fix, cada restart parece haber podido revertirlo
+a `root:root` — ya no debería, porque ahora `HERMES_UID`/`HERMES_GID` del
+`.env` coinciden con el uid real del proceso). `docker compose logs
+gateway` sin errores de permisos en el minuto siguiente al restart.
+
+**Sospecha sin confirmar:** esto probablemente explica también por qué
+desapareció la config de STT (y posiblemente por qué el config.yaml pasó de
+75 KB el 12 de julio a ~6 KB ahora, sin comentarios) — si en algún momento
+el proceso real (uid 10000) intentó escribir `config.yaml` dentro de un
+directorio que en ese momento era `root:root`, pudo fallar silenciosamente o
+forzar algún camino de regeneración desde template. Si el problema de STT (u
+otro) vuelve a aparecer, revisar primero `ls -la /root/.hermes` antes de
+asumir que es un problema de config.
+
 ## Estado de verificación (2026-07-12)
 
 - ✅ Build exitoso (con el parche de syntax).
@@ -451,3 +743,90 @@ en la conversación.
   confirmó con `hermes status` → `Messaging Platforms: Telegram ✓ configured` +
   mensaje real recibido y respondido en Telegram.
 - ⏳ Discord/WhatsApp/Signal/Slack/Email: no configurados todavía.
+
+## API server: cliente externo (app de escritorio) — 2026-07-28
+
+Se habilitó el **`api_server`**, una plataforma de primera clase de Hermes
+(`gateway/platforms/api_server.py`, ~5000 líneas) que expone sesiones, chat con
+streaming SSE, jobs y cron por HTTP. Es lo que consume la
+[app de escritorio](../../../desktop/hermes-desktop/README.md).
+
+### Configuración
+
+En `/root/.hermes/.env` (NO en `/root/hermes-agent/.env` — ver § "Dos archivos
+`.env`"):
+
+```bash
+API_SERVER_ENABLED=true
+API_SERVER_HOST=127.0.0.1     # loopback: NO expuesto a internet
+API_SERVER_PORT=9120
+API_SERVER_KEY=<40 chars aleatorios>
+```
+
+Backup del `.env` previo en `/root/.hermes/.env.bak-apiserver`. Auth es
+`Authorization: Bearer $API_SERVER_KEY`; sin cabecera devuelve `401`
+(verificado).
+
+Se llega desde fuera **solo por túnel SSH** — la app abre
+`ssh -N -L 19120:127.0.0.1:9120`. No se tocó NPM ni se publicó ningún
+subdominio, así que la superficie de ataque nueva es cero.
+
+### Endpoints que usa la app
+
+| Método | Ruta |
+|---|---|
+| `GET` | `/health` |
+| `POST` | `/api/sessions` |
+| `POST` | `/api/sessions/{id}/chat/stream` |
+
+El stream es SSE con estos eventos, en orden: `run.started`, `message.started`,
+`assistant.delta` (uno por trozo de texto), `tool.progress`,
+`assistant.completed` (texto final completo), `run.completed`, `done`.
+
+Ojo con `tool.progress`: el `tool_name` `_thinking` **no** es una herramienta
+real, es el razonamiento del modelo. La app lo filtra para no mostrar
+"Consultando _thinking…".
+
+### ⚠️ El toolset del `api_server` NO es igual al de Telegram
+
+`config.yaml` → `platform_toolsets` no tiene entrada para `api_server`, así que
+cae al default. Comparado con `telegram`, **le faltan cuatro**:
+
+```
+telegram   (18): … clarify, computer_use, kanban, tts …
+api_server (14): sin clarify, sin computer_use, sin kanban, sin tts
+```
+
+`gbrain` **sí** está en ambos, así que las tareas funcionan igual por la app
+(verificado: lista los 3 `type=task` correctamente). Que falte `tts` no importa
+para la app, porque la voz la resuelve el
+[voice-proxy](../hermes-voice-proxy/README.md), no la herramienta interna.
+
+Si algún día se quiere paridad total con Telegram, hay que añadir a
+`config.yaml`:
+
+```yaml
+platform_toolsets:
+  api_server:
+    - hermes-telegram   # o la lista explícita que se quiera
+```
+
+### ⚠️ El API server no maneja audio
+
+```json
+GET /v1/capabilities → { "audio_api": false, "realtime_voice": false }
+```
+
+No acepta notas de voz ni ofrece voz en tiempo real. Por eso la app de
+escritorio hace STT/TTS contra el voice-proxy y a Hermes solo le manda texto.
+No confundir con Telegram, donde el gateway sí hace auto-TTS/STT por su cuenta.
+
+### Gotcha de la primera prueba
+
+La primera pregunta por el API (*"¿cuáles son mis tareas para hoy?"*) devolvió
+"su lista de tareas está vacía", cuando por CLI sí encontraba la tarea de IOA.
+**No era un problema de cableado**: preguntando explícitamente por gbrain las
+listó las tres sin problema. Es que en una sesión recién creada, sin el
+contexto acumulado que sí tiene el chat de Telegram, el agente no siempre va a
+buscar a gbrain por iniciativa propia. Si vuelve a pasar, conviene darle un
+`system_prompt` a la sesión al crearla (`POST /api/sessions` lo acepta).

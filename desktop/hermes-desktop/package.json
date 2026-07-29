@@ -1,0 +1,17 @@
+{
+  "name": "hermes-desktop",
+  "version": "1.0.0",
+  "description": "App de escritorio para Hermes: chat por texto y por voz (push-to-talk) contra el VPS, a traves de un tunel SSH.",
+  "main": "src/main.js",
+  "private": true,
+  "scripts": {
+    "start": "node scripts/start.js",
+    "dev": "node scripts/start.js --dev",
+    "smoke": "node test/smoke.js",
+    "test:tts": "node test/tts-text.test.js",
+    "test:kokoro": "node test/kokoro-e2e.js"
+  },
+  "devDependencies": {
+    "electron": "^43.2.0"
+  }
+}
