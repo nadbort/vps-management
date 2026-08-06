@@ -242,7 +242,7 @@ const cls = (...c: (string | undefined | false)[]) => c.filter(Boolean).join(' '
 
 function ctaHtml(p: Props, ctx: RenderCtx, textKey: string) {
   return `<div class="atomo-caja-cta"${ctx.root}>
-        <a class="cta-base ${escAttr(p.style || 'cta-default')}" href="${ctx.href(p.href || '')}" onclick="brazeBridge.logClick('0');brazeBridge.closeMessage();return false;">
+        <a class="cta-base ${escAttr(p.style || 'cta-default')}" href="${ctx.href(p.href || '')}" onclick="brazeBridge.logClick('0');">
           <span class="txt-gradiente"${ctx.edit(textKey)}>${escHtml(p[textKey] ?? '')}</span>
         </a>
       </div>`
@@ -471,7 +471,7 @@ export const CATALOG: BlockDef[] = [
     render: (p, ctx) =>
       `<div class="mol-footer"${ctx.root}>
         <div class="atomo-caja-cta">
-          <a class="cta-base ${escAttr(p.style || 'cta-default')}" href="${ctx.href(p.href || '')}" onclick="brazeBridge.logClick('0');brazeBridge.closeMessage();return false;">
+          <a class="cta-base ${escAttr(p.style || 'cta-default')}" href="${ctx.href(p.href || '')}" onclick="brazeBridge.logClick('0');">
             <span class="txt-gradiente"${ctx.edit('text')}>${escHtml(p.text)}</span>
           </a>
         </div>

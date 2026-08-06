@@ -94,7 +94,7 @@ function ctaBlock(d: RaspaDesign, mode: BuildMode): string {
   const textAttr = mode === 'preview' ? ' data-slot="cta" data-field="cta.text" contenteditable="plaintext-only"' : ''
   const href = mode === 'preview' ? '#' : escAttr(d.cta.href)
   return `<div class="atomo-caja-cta"${slotAttr}>
-        <a class="cta-base cta-${escAttr(d.cta.style)}" href="${href}" onclick="brazeBridge.logClick('0');brazeBridge.closeMessage();return false;">
+        <a class="cta-base cta-${escAttr(d.cta.style)}" href="${href}" onclick="brazeBridge.logClick('0');">
           <span class="txt-gradiente"${textAttr}>${escHtml(d.cta.text)}</span>
         </a>
       </div>`

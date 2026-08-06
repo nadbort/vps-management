@@ -385,7 +385,7 @@ Botón de acción. Estructura: contenedor `.atomo-caja-cta` → `<a>` con `.cta-
 ```html
 <div class="atomo-caja-cta">
   <a class="cta-base cta-default" href="URL-DESTINO"
-     onclick="brazeBridge.logClick('0');brazeBridge.closeMessage();">
+     onclick="brazeBridge.logClick('0');">
     <span class="txt-gradiente">Texto del botón</span>
   </a>
 </div>
@@ -403,7 +403,7 @@ Botón de acción. Estructura: contenedor `.atomo-caja-cta` → `<a>` con `.cta-
 | `cta-blanco` | blanco + sombra | — | Requiere `.txt-gradiente` para texto degradado naranja→rosa |
 
 - El botón siempre es `width: 100%`, radius `10vw` (píldora), `font-size: 4.5vw`.
-- `href` = destino; el `onclick` con `brazeBridge` registra el click y cierra la In-App (patrón Braze).
+- `href` = destino/deeplink (ej. `rappi://...`). El `onclick` debe llevar solo `brazeBridge.logClick('0');` para registrar el clic. **IMPORTANTE:** No incluir `brazeBridge.closeMessage();` ni `return false;` en el CTA con redirección, ya que destruyen el webview o cancelan el evento antes de procesar el deeplink (el SDK de Braze cierra el in-app automáticamente al navegar).
 - **Recomendación para el agente:** usar `cta-default` salvo petición explícita — se auto-adapta a los temas Pro.
 
 ---
@@ -573,7 +573,7 @@ Bloque de cierre: CTA + legales. Es `.mol-footer` (padding `0 5vw 8vw`).
 <div class="mol-footer">
   <div class="atomo-caja-cta">
     <a class="cta-base cta-default" href="#"
-       onclick="brazeBridge.logClick('0');brazeBridge.closeMessage();">
+       onclick="brazeBridge.logClick('0');">
       <span class="txt-gradiente">Activar Ahora</span>
     </a>
   </div>
@@ -797,7 +797,7 @@ Reglas que el agente generador **debe** cumplir para producir HTML válido:
 7. **Cintillo automático.** No emitir lógica: `.cintillo` solo se muestra en `turbo`/`turbo-rest` por CSS.
 8. **Temas Pro se autogestionan.** No forzar colores de CTA/tag en `pro`/`pro-black`; el CSS ya los sobreescribe.
 9. **Todo en `vw`.** Nunca introducir tamaños en `px` para elementos visibles.
-10. **`brazeBridge`** es el puente nativo: `closeMessage()` (cerrar), `logClick('n')` (registrar click), `logCustomEvent(...)` (eventos de juegos). Presente en cierres, CTAs y templates interactivos.
+10. **`brazeBridge`** es el puente nativo: `closeMessage()` (para botones de cierre X y backdrop), `logClick('n')` (para botones CTA con deeplink/href; no incluir `closeMessage()` ni `return false;` para no interrumpir la navegación), `logCustomEvent(...)` (eventos de juegos).
 11. **Tag flotante** va exclusivamente dentro de `#tag-flotante-slot` (parte del shell); si no se usa, el slot queda vacío y se auto-oculta. El **tag de RTS flotante** (checkbox dedicado) inyecta un bloque fijo (imagen "Exclusivo Pro") y agrega `con-padding-top` a `.contenedorinapp-flex` **por defecto**; un control independiente permite quitar solo ese espacio sin desactivar el tag (ver 6.5).
 12. **Templates interactivos requieren su `<script>`** (scratch / ruleta) del `inappMaster.html`; no funcionan solo con HTML.
 
