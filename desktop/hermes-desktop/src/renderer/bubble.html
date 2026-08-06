@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; media-src blob:;"
+    />
+    <title>Hermes</title>
+    <link rel="stylesheet" href="styles.css" />
+    <link rel="stylesheet" href="bubble.css" />
+  </head>
+  <body>
+    <!-- Todo el fondo es la zona de arrastre; el circulo interior es el
+         interruptor de la escucha (clic = encender/apagar). Ya no hay boton ✕:
+         el propio clic apaga, asi que un boton aparte solo añadiria una segunda
+         forma de hacer lo mismo, en 22 px y encima de la burbuja. -->
+    <div id="dragRing" class="drag-ring">
+      <div id="bubble" class="bubble-core mode-starting" title="Hermes: iniciando…"></div>
+    </div>
+    <!-- pcm.js y speech-player.js son <script> clasicos (no modulos) a
+         proposito: definen funciones en el ambito global que bubble.js usa
+         directo, y las pruebas de Node cargan los MISMOS ficheros con
+         require(). Un solo sitio para cada implementacion. -->
+    <script src="pcm.js"></script>
+    <script src="speech-player.js"></script>
+    <script src="bubble.js"></script>
+  </body>
+</html>

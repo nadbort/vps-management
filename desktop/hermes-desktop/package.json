@@ -8,8 +8,14 @@
     "start": "node scripts/start.js",
     "dev": "node scripts/start.js --dev",
     "smoke": "node test/smoke.js",
+    "test": "node test/tts-text.test.js && node test/wake-phrases.test.js && node test/speech-chunker.test.js && node test/pcm.test.js && node test/speech-player.test.js",
     "test:tts": "node test/tts-text.test.js",
-    "test:kokoro": "node test/kokoro-e2e.js"
+    "test:kokoro": "node test/kokoro-e2e.js",
+    "test:wake": "node test/wake-phrases.test.js",
+    "test:wake-audio": "node test/wake-phrases-audio.js",
+    "test:chunker": "node test/speech-chunker.test.js",
+    "test:pcm": "node test/pcm.test.js",
+    "test:voice": "node test/voice-pipeline-e2e.js"
   },
   "devDependencies": {
     "electron": "^43.2.0"

@@ -24,11 +24,21 @@ const els = {
   toolStrip: $('toolStrip'),
 };
 
-let sessionId = null;
+// La sesion vive en el proceso principal (compartida con la burbuja de manos
+// libres); aqui solo hace falta saber si YA hay una lista para usar.
+let sessionReady = false;
 let busy = false;
 let recorder = null;
 let chunks = [];
-let currentAudio = null;
+
+// Reproduce la respuesta por frases, en cuanto cada una llega sintetizada del
+// proceso principal (speech-player.js, compartido con la burbuja).
+const player = createSpeechPlayer({
+  onError: (err) => addMessage(`No se pudo reproducir la voz: ${err.message}`, 'error'),
+});
+
+window.hermes.onVoiceChunk((payload) => player.accept(payload));
+window.hermes.onVoiceChunkEnd((payload) => player.end(payload));
 
 // ------------------------------------------------------------- mensajes ---
 
@@ -123,7 +133,7 @@ window.hermes.onTunnelState(async ({ state, detail }) => {
     els.app.hidden = false;
     els.status.textContent = 'Conectado';
     els.status.className = 'pill pill-ok';
-    if (!sessionId) await startSession();
+    if (!sessionReady) await startSession();
   } else if (state === 'error') {
     els.connect.disabled = false;
     els.connect.textContent = 'Conectar';
@@ -141,11 +151,16 @@ window.hermes.onTunnelState(async ({ state, detail }) => {
   }
 });
 
-async function startSession() {
+/**
+ * Abre (o rota, si `fresh`) la sesion COMPARTIDA con el proceso principal —
+ * la misma que usa la burbuja de manos libres. `fresh=true` es el boton
+ * "Nueva": fuerza una sesion nueva en vez de reutilizar la que ya haya.
+ */
+async function startSession(fresh = false) {
   try {
-    const s = await window.hermes.createSession('Escritorio');
-    sessionId = s.id;
-    addMessage('A su servicio, señor. Puede escribir o mantener pulsado "Hablar".', 'note');
+    await (fresh ? window.hermes.newSession() : window.hermes.ensureSession());
+    sessionReady = true;
+    addMessage('A su servicio, señor. Puede escribir, mantener pulsado "Hablar", o decir "Hey Hermes" desde cualquier parte.', 'note');
   } catch (err) {
     addMessage(`No se pudo abrir la sesion: ${err.message}`, 'error');
   }
@@ -161,9 +176,9 @@ async function startSession() {
 
 els.newSession.addEventListener('click', async () => {
   if (busy) return;
-  sessionId = null;
+  sessionReady = false;
   els.messages.innerHTML = '';
-  await startSession();
+  await startSession(true);
 });
 
 // ---------------------------------------------------------------- chat ----
@@ -186,7 +201,7 @@ window.hermes.onTool(({ tool }) => {
 
 async function sendText(text) {
   const trimmed = (text || '').trim();
-  if (!trimmed || busy || !sessionId) return;
+  if (!trimmed || busy || !sessionReady) return;
 
   addMessage(trimmed, 'user');
   els.input.value = '';
@@ -194,16 +209,27 @@ async function sendText(text) {
   setBusy(true);
   streamingEl = null;
 
+  // Con la voz activada se usa el camino HABLADO: el proceso principal trocea
+  // la respuesta por frases y las va sintetizando mientras el agente escribe,
+  // asi que Hermes empieza a hablar tras la primera frase en vez de tras la
+  // ultima. Con la voz apagada no hay nada que sintetizar y se usa el camino
+  // simple.
+  const conVoz = els.ttsToggle.checked;
+  const session = conVoz ? player.begin() : null;
+
   try {
-    const reply = await window.hermes.sendMessage(sessionId, trimmed);
+    const reply = conVoz
+      ? await window.hermes.sendMessageSpoken(trimmed)
+      : await window.hermes.sendMessage(trimmed);
     if (streamingEl) {
       streamingEl.classList.remove('caret');
       if (reply) streamingEl.textContent = reply;
     } else if (reply) {
       addMessage(reply, 'agent');
     }
-    if (reply && els.ttsToggle.checked) await speak(reply);
+    if (session) await session.done;
   } catch (err) {
+    if (session) player.abort();
     if (streamingEl) streamingEl.classList.remove('caret');
     addMessage(`Error: ${err.message}`, 'error');
   } finally {
@@ -229,24 +255,15 @@ els.input.addEventListener('input', () => {
 
 // ----------------------------------------------------------------- voz ----
 
-async function speak(text) {
-  try {
-    if (currentAudio) {
-      currentAudio.pause();
-      URL.revokeObjectURL(currentAudio.src);
-    }
-    // El main devuelve {audio, mime, provider}: Kokoro entrega WAV y Grok MP3,
-    // así que el tipo del Blob no puede estar fijo.
-    const { audio, mime } = await window.hermes.synthesize(text);
-    const blob = new Blob([audio], { type: mime || 'audio/mpeg' });
-    const url = URL.createObjectURL(blob);
-    currentAudio = new Audio(url);
-    currentAudio.addEventListener('ended', () => URL.revokeObjectURL(url), { once: true });
-    await currentAudio.play();
-  } catch (err) {
-    addMessage(`No se pudo reproducir la voz: ${err.message}`, 'error');
+// Apagar la voz a mitad de respuesta corta lo que suena Y lo que quedaba por
+// sintetizar en el proceso principal — si no, la voz seguiria saliendo un rato
+// despues de haberla apagado.
+els.ttsToggle.addEventListener('change', () => {
+  if (!els.ttsToggle.checked) {
+    window.hermes.stopVoice();
+    player.abort();
   }
-}
+});
 
 // Si el sidecar local se cae a mitad de sesión, avisamos una sola vez en vez
 // de dejar al señor preguntándose por qué cambió la voz.
@@ -254,6 +271,14 @@ window.hermes.onTtsProvider(({ provider, reason }) => {
   if (provider === 'grok') {
     addMessage(`Voz en la nube (${reason}). La respuesta se acortará para ahorrar API.`, 'note');
   }
+});
+
+// Lo que el señor dijo en manos libres (via la burbuja) se refleja aqui como
+// si lo hubiera escrito el mismo, para que el historial de la ventana
+// principal quede completo aunque estuviera oculta cuando paso.
+window.hermes.onIncomingUserMessage(({ text }) => {
+  addMessage(text, 'user');
+  streamingEl = null;
 });
 
 // Estado del sidecar local de Kokoro, que la app arranca sola al abrir.

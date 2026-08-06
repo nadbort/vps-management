@@ -206,7 +206,17 @@ class HermesClient {
 
   /** Transcribe audio con el mismo Whisper que usa Telegram. */
   async transcribe(audioBuffer, mimeType = 'audio/webm') {
-    const ext = mimeType.includes('ogg') ? 'ogg' : mimeType.includes('mpeg') ? 'mp3' : 'webm';
+    // La extension importa: el proxy de voz deduce el Content-Type del nombre
+    // del fichero. La burbuja manda WAV (PCM crudo con pre-roll, ver pcm.js) y
+    // push-to-talk manda webm; con la extension equivocada Whisper rechaza el
+    // audio o lo interpreta como ruido.
+    const ext = mimeType.includes('wav')
+      ? 'wav'
+      : mimeType.includes('ogg')
+        ? 'ogg'
+        : mimeType.includes('mpeg')
+          ? 'mp3'
+          : 'webm';
     const boundary = `----hermes${Date.now().toString(16)}`;
     const head = Buffer.from(
       `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="audio.${ext}"\r\n` +
