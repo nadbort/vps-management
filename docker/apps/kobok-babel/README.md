@@ -13,7 +13,17 @@ sincronizada, multi-usuario.
 - **Estado**: ⚠️ **NO DESPLEGADO TODAVÍA.** En desarrollo local. No agregar una
   entrada a `vps/state.md` hasta que esto corra de verdad en el VPS — ese
   archivo es la fuente de verdad de lo que está corriendo AHORA, no de lo
-  planeado.
+  planeado. `apps/web` (Next.js) ya tiene los 3 Route Handlers reales
+  (`/api/lookup`, `/api/vocab-image`, `/api/books/import`), probados con
+  `node --test` y verificados con un `next build` real. **Auth, Storage y el
+  cliente de datos de InsForge ya están implementados de verdad y
+  verificados end-to-end** contra una instancia real de InsForge levantada en
+  local (2026-08-19) — ver `docs/plan.md` §12 en el repo de la app para el
+  contrato exacto confirmado (tokens de usuario RS256 no HS256, sin rol
+  `service_role`, se usa la API key admin de InsForge; los clientes hablan al
+  gateway HTTP de InsForge en `/api/database/records/*`, no directo al
+  contenedor de PostgREST). Ver el README del propio repo de la app para el
+  detalle completo de qué está probado.
 
 ## Por qué necesita su propia instancia de InsForge
 
@@ -44,9 +54,11 @@ Dos Proxy Hosts en Nginx Proxy Manager (ver plan §8):
 - `babel.<dominio>` → `web:3000`
 - `api-babel.<dominio>` → `insforge:7130`
 
-**Antes de publicar el dominio**: verificar que el dashboard admin de InsForge
-no quede expuesto sin autenticación fuerte en el mismo puerto que la API de
-datos (riesgo señalado explícitamente en el plan, §10).
+**Antes de publicar el dominio**: confirmado (plan §12) que el dashboard admin
+de InsForge (puerto `AUTH_PORT`, 7131) viene bind a `127.0.0.1` por defecto en
+el compose oficial — puerto distinto al de la API de datos (`APP_PORT`, 7130).
+Solo hace falta no crear un Proxy Host para 7131 (riesgo #1 del plan §10,
+ya no es una incógnita).
 
 ## Backup/restore
 
