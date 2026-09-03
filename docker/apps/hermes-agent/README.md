@@ -6,11 +6,13 @@ skills, se puede hablar por Telegram/Discord/Slack/WhatsApp/Signal/Email/CLI).
 - Repo: https://github.com/NousResearch/hermes-agent
 - Carpeta en el VPS: `/root/hermes-agent` (clon completo del repo — a diferencia de
   n8n/NPM, esta app necesita construir su propia imagen con `docker build .`)
-- Proveedor LLM configurado: **OpenRouter** (una sola key da acceso a Claude, GPT,
-  Gemini, etc.)
-- Modelo por defecto: **`openai/gpt-4o-mini`** (barato — se cambió desde
-  `anthropic/claude-opus-4.6` porque la cuenta de OpenRouter no tenía créditos
-  suficientes para ese modelo; ver "Estado de verificación" al final)
+- Proveedor LLM configurado: **DeepSeek** (API directa, desde 2026-09-03 — antes
+  pasaba por el gateway `opencode-go`; antes de eso, OpenRouter. Ver sección
+  "Modelo/proveedor LLM: migración de opencode-go a la API directa de DeepSeek"
+  más abajo para el historial completo)
+- Modelo por defecto: **`deepseek-v4-flash`**. Alias `potente`: `deepseek-v4-pro`.
+  `OPENROUTER_API_KEY` sigue configurada y en uso para TTS/STT (ver secciones de
+  Voz más abajo), no para el chat principal.
 
 ## Cómo se desplegó
 
@@ -714,6 +716,43 @@ directorio que en ese momento era `root:root`, pudo fallar silenciosamente o
 forzar algún camino de regeneración desde template. Si el problema de STT (u
 otro) vuelve a aparecer, revisar primero `ls -la /root/.hermes` antes de
 asumir que es un problema de config.
+
+## Modelo/proveedor LLM: migración de opencode-go a la API directa de DeepSeek (2026-09-03)
+
+Pedido del usuario: dejar de pasar por el gateway de OpenCode (`opencode-go`) y
+hablar directo con la API de DeepSeek para el chat principal. Hermes ya trae un
+proveedor nativo `deepseek` (lee `DEEPSEEK_API_KEY`, apunta por defecto a
+`api.deepseek.com` — ver `hermes_cli/config.py` y `hermes_cli/doctor.py` en el
+repo), así que no hizo falta ningún parche, solo config.
+
+### Cambios aplicados
+
+- **`/root/.hermes/.env`** (no el `.env` del repo — ver § "Dos archivos .env"):
+  se agregó `DEEPSEEK_API_KEY=...`. `OPENCODE_GO_API_KEY` se dejó intacta en el
+  archivo (sin usar por ahora) por si hace falta revertir.
+- **`/root/.hermes/config.yaml`**:
+  - `model.provider`: `opencode-go` → `deepseek` (modelo default sigue siendo
+    `deepseek-v4-flash`, ahora servido directo por DeepSeek).
+  - `model_aliases.rapido.provider`: mismo cambio, mismo modelo.
+  - `model_aliases.potente`: antes `kimi-k2.7-code` vía `opencode-go` — se
+    migró a `deepseek-v4-pro` vía `deepseek`, porque la API de DeepSeek no
+    sirve modelos Kimi/Moonshot. Si más adelante se quiere volver a tener un
+    modelo Kimi disponible como "potente", hay que devolver ese alias a
+    `opencode-go` (la key sigue en `.env`) en vez de forzarlo por DeepSeek.
+- `chown 10000:10000` + `chmod 600` en ambos archivos editados (el proceso del
+  gateway corre como uid 10000, no root — ver § "Nota sobre HERMES_UID/HERMES_GID").
+- `docker compose restart gateway`.
+
+### Verificado end-to-end (2026-09-03)
+
+```bash
+docker compose exec gateway hermes status   # → Provider: DeepSeek, DeepSeek ✓ sk-4...37d3
+docker compose exec gateway hermes -z '¿Qué modelo y proveedor estás usando ahora mismo?' --safe-mode
+docker compose exec gateway hermes -z 'test' --model potente --safe-mode
+```
+
+Ambas pruebas respondieron correctamente citando DeepSeek como proveedor, sin
+errores en `docker compose logs gateway`.
 
 ## Estado de verificación (2026-07-12)
 
