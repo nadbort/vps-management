@@ -6,7 +6,10 @@ dedicado a uno solo. Decisión 2026-09-01: nace para servir a `kobok-babel`
 pero está pensado desde el día uno para que otros proyectos futuros cuelguen
 de la misma instancia en vez de levantar una por app.
 
-- **Estado**: ⚠️ **NO DESPLEGADO TODAVÍA.**
+- **Estado**: ✅ **Desplegado y corriendo** (desde 2026-09-02). 4 contenedores
+  (`insforge-insforge-1`, `insforge-postgres-1`, `insforge-postgrest-1`,
+  `insforge-deno-1`), todos en loopback/red interna. Publicado por NPM en
+  `api-babel.testingnad.space` → `insforge:7130` (TLS Let's Encrypt).
 - **Repo**: clon oficial sin modificar (`github.com/InsForge/InsForge`), NO
   vendoreado acá — esta carpeta solo documenta el despliegue, igual que
   `docker/apps/hermes-agent/`.

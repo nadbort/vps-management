@@ -10,10 +10,9 @@ sincronizada, multi-usuario.
 - **Arquitectura completa**: `docs/plan.md` dentro del repo de la app —
   esquema de datos, pipeline de EPUB/PDF, integración LLM, extensión de
   Chrome, todo con el razonamiento de cada decisión. Este README no lo repite.
-- **Estado**: ⚠️ **NO DESPLEGADO TODAVÍA.** En desarrollo local. No agregar una
-  entrada a `vps/state.md` hasta que esto corra de verdad en el VPS — ese
-  archivo es la fuente de verdad de lo que está corriendo AHORA, no de lo
-  planeado. `apps/web` (Next.js) ya tiene los 3 Route Handlers reales
+- **Estado**: ✅ **Desplegado y corriendo** (desde 2026-09-02). Contenedor
+  `kobok-babel-web-1`, publicado por NPM en `babel.testingnad.space` →
+  `web:3000` (TLS Let's Encrypt). `apps/web` (Next.js) ya tiene los 3 Route Handlers reales
   (`/api/lookup`, `/api/vocab-image`, `/api/books/import`), probados con
   `node --test` y verificados con un `next build` real. **Auth, Storage y el
   cliente de datos de InsForge ya están implementados de verdad y
@@ -47,10 +46,11 @@ real. Ver la tabla de "Decisión de síntesis" en `docs/plan.md` (repo de la
 app) para el razonamiento completo de qué sí y qué no pasa por un servidor
 propio.
 
-## Cuando se despliegue (pendiente)
+## Despliegue
 
-**Prerrequisito**: la instancia compartida de InsForge (`docker/apps/insforge/`)
-ya tiene que estar corriendo, con su API key admin y anon ya generadas.
+Desplegado por primera vez 2026-09-02. Prerrequisito: la instancia compartida
+de InsForge (`docker/apps/insforge/`) corriendo, con su API key admin y anon
+ya generadas.
 
 ```bash
 ssh hetzner-vps
@@ -73,16 +73,14 @@ así el código nuevo nunca sirve contra un esquema viejo. El `.env` real con
 los secrets nunca se toca en una actualización (excluido del paquete que se
 sube, el archivo que ya vive en el servidor persiste tal cual).
 
-Un Proxy Host propio en Nginx Proxy Manager: `babel.<dominio>` → `web:3000`.
-El de la API (`api-babel.<dominio>` o `api.<dominio>` → `insforge:7130`) se
-configura una sola vez como parte del despliegue de la instancia compartida
-(ver `docker/apps/insforge/README.md`), no acá.
+Proxy Hosts en Nginx Proxy Manager (ambos con TLS Let's Encrypt, ya creados):
+`babel.testingnad.space` → `web:3000` (esta app); `api-babel.testingnad.space`
+→ `insforge:7130` (configurado una sola vez como parte del despliegue de la
+instancia compartida, ver `docker/apps/insforge/README.md`).
 
-**Antes de recibir tráfico real**: crear el bucket de Storage de esta app
-(`POST /api/storage/buckets` contra la instancia compartida, `isPublic:
-true`, nombre `kobok-babel` — ver `INSFORGE_STORAGE_BUCKET` en
-`.env.example`). Paso manual, pendiente de automatizar en
-`scripts/migrate.sh`.
+El bucket de Storage de esta app (`kobok-babel`, público) ya está creado
+contra la instancia compartida — ver `INSFORGE_STORAGE_BUCKET` en
+`.env.example`.
 
 ## Backup/restore
 

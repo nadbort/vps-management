@@ -4,7 +4,7 @@
 > cambies o elimines algo en el servidor. Si algo aquí no coincide con lo que ves al
 > conectarte (`docker ps -a`), confía en el servidor y corrige este archivo.
 
-Última auditoría: **2026-07-28**
+Última auditoría: **2026-09-03**
 
 ## Aplicaciones corriendo en Docker
 
@@ -22,6 +22,9 @@
 | In-Apps Builder | `/root/inapps-builder-docker` | ninguno (aislado; solo `npm-docker_default`) | `inapps.testingnad.space` (HTTPS, Let's Encrypt) | Corriendo. Constructor visual (React SPA) de in-apps Braze tipo Raspa y Gana; sin backend, todo en localStorage del navegador | Ver [`docker/apps/inapps-builder/README.md`](../docker/apps/inapps-builder/README.md) |
 | In-Apps Builder (staging manual) | `/root/inapps-builder-test` | `8091` (directo al host) | — (IP:puerto) | Corriendo. Contenedor levantado a mano, no gestionado por docker-compose | Ver el apéndice de [`docker/apps/inapps-builder/ADDING_INAPP_TYPES.md`](../docker/apps/inapps-builder/ADDING_INAPP_TYPES.md) |
 | Email Builder (staging) | `/root/email-builder-test` | `8092` (directo al host) | — (IP:puerto) | Corriendo (agregado 2026-08-06). Constructor visual (React SPA) de mails Rappi sobre el design system `jarvis-mail-system`; sin backend. Repo de contenido y repo de código son 2 clones git separados anidados (`app/` dentro del de contenido) — un hook `post-merge` reconstruye y redeploya el contenedor automáticamente cada vez que se hace `git pull` en el repo de contenido | Ver [`docker/apps/email-builder/README.md`](../docker/apps/email-builder/README.md) |
+| InsForge (compartida) | `/root/insforge` | `127.0.0.1:5430/5432/7133` (loopback), 7130-7131 solo interno | `api-babel.testingnad.space` (vía NPM, HTTPS) | Corriendo (desplegado 2026-09-02). Backend self-hosted compartido (Postgres+PostgREST+Auth+Storage); primer consumidor es Kobok Babel, pensado para colgar más proyectos. Backup diario 3am por cron a `gdrive-backup:`, restore ya ensayado | Ver [`docker/apps/insforge/README.md`](../docker/apps/insforge/README.md) |
+| Kobok Babel | `/root/kobok-babel` | ninguno (aislado; solo `insforge_default` + `npm-docker_default`) | `babel.testingnad.space` (vía NPM, HTTPS) | Corriendo (desplegado 2026-09-02). App de lectura asistida multi-idioma (Next.js), reemplazo moderno de Lute v3; usa InsForge compartido como backend | Ver [`docker/apps/kobok-babel/README.md`](../docker/apps/kobok-babel/README.md) |
+| Kobok Babel → gbrain sync | `/root/kobok-babel-gbrain-sync` | — (script, sin puerto) | — | Corriendo (agregado 2026-09-03). Cron cada 10 min: sincroniza notas de lectura de Kobok Babel hacia gbrain vía Hermes | Ver [`docker/apps/kobok-babel-gbrain-sync/README.md`](../docker/apps/kobok-babel-gbrain-sync/README.md) |
 
 ## Clientes fuera del VPS
 
@@ -44,7 +47,11 @@
 
 - `n8n-docker_default` (n8n, y ahora también Qdrant — así n8n le habla por nombre
   de contenedor `qdrant`)
-- `npm-docker_default` (la comparten NPM, Jellyfin e In-Apps Builder)
+- `npm-docker_default` (la comparten NPM, Jellyfin, In-Apps Builder, InsForge y
+  Kobok Babel)
+- `insforge_default` (la crea el stack de InsForge; Kobok Babel se une para
+  hablarle a InsForge por nombre de contenedor — y cualquier proyecto futuro
+  que cuelgue de la misma instancia compartida)
 - El indexador de Course RAG (contenedor on-demand, no queda corriendo) se conecta
   a ambas redes para poder hablarle a Qdrant y a Jellyfin.
 - Hermes usa `network_mode: host` (no crea red propia, comparte la red del host).
