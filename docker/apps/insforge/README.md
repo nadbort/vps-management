@@ -1,0 +1,138 @@
+# InsForge (instancia compartida)
+
+Backend self-hosted (Postgres + PostgREST + Auth + Storage, Apache 2.0,
+`github.com/InsForge/InsForge`) — **compartido entre proyectos**, no
+dedicado a uno solo. Decisión 2026-09-01: nace para servir a `kobok-babel`
+pero está pensado desde el día uno para que otros proyectos futuros cuelguen
+de la misma instancia en vez de levantar una por app.
+
+- **Estado**: ⚠️ **NO DESPLEGADO TODAVÍA.**
+- **Repo**: clon oficial sin modificar (`github.com/InsForge/InsForge`), NO
+  vendoreado acá — esta carpeta solo documenta el despliegue, igual que
+  `docker/apps/hermes-agent/`.
+- **Carpeta en el VPS**: `/root/insforge` (nombre genérico, no
+  `kobok-babel-insforge` — refleja que no es de una sola app).
+- **Primer consumidor**: `kobok-babel` (ver `docker/apps/kobok-babel/`
+  en este mismo repo, y `docs/plan.md` §8/§12 del repo de esa app para el
+  contrato de API completo, ya confirmado contra una instancia real).
+
+## Implicaciones de ser compartida (leer antes de agregar un segundo proyecto)
+
+- **`auth.users` es global.** Un usuario registrado en un proyecto puede
+  loguearse en cualquier otro que use esta misma instancia — no hay
+  aislamiento de identidad entre apps, solo entre los datos de un usuario y
+  otro dentro de cada tabla (vía RLS).
+- **La API key admin (`ik_...`) bypassa RLS de TODAS las tablas de TODOS los
+  proyectos por igual.** Cada app que la reciba puede leer/escribir los
+  datos de cualquier otra. Aceptable porque todos los proyectos que cuelguen
+  de acá son del mismo mantenedor — reevaluar si eso deja de ser cierto.
+- **Un solo schema `public` compartido.** Cada proyecto nuevo debe elegir
+  nombres de tabla que no choquen con los de proyectos existentes. Sin
+  convención de prefijo todavía (a definir con el segundo proyecto real).
+- **Backup/restore es de la instancia entera** (ver `backup.sh` más abajo) —
+  no se puede restaurar un solo proyecto de forma aislada con este mecanismo.
+- **Buckets de Storage sí están namespaced de forma natural** (un bucket por
+  proyecto, ej. `kobok-babel`) — no hay colisión ahí.
+
+## Despliegue
+
+```bash
+ssh hetzner-vps
+cd /root
+git clone https://github.com/InsForge/InsForge.git insforge
+cd insforge
+cp .env.example .env && chmod 600 .env
+# rellenar ROOT_ADMIN_USERNAME/ROOT_ADMIN_PASSWORD/JWT_SECRET/POSTGRES_PASSWORD
+# y fijar ACCESS_API_KEY/ACCESS_ANON_KEY de antemano (ver .env.example de esta
+# carpeta) para no depender del log de startup.
+cp /ruta/a/este/repo/docker/apps/insforge/docker-compose.override.yml .
+docker compose -f docker-compose.prod.yml -f docker-compose.override.yml up -d
+```
+
+El `docker-compose.override.yml` de esta carpeta hace dos cambios sobre el
+compose oficial (`docker-compose.prod.yml`, sin tocar sus internos):
+
+1. Le saca el `ports: "${APP_PORT:-7130}:7130"` público — con `ufw` inactivo
+   en este VPS (ver `vps/inventory.md`), esa línea expondría InsForge sin
+   TLS directo al puerto del host. En vez de eso se une a `npm-docker_default`
+   para que Nginx Proxy Manager le hable por nombre de contenedor
+   (`insforge:7130`), mismo patrón que Jellyfin/inapps-builder. **Gotcha
+   confirmado 2026-09-01**: Compose CONCATENA listas como `ports:` al
+   combinar archivos en vez de reemplazarlas — un `ports: []` ingenuo en el
+   override NO anula el mapeo del compose oficial (verificado con `docker
+   compose config` real: el puerto seguía publicado). Hace falta el tag
+   `!reset` (`ports: !reset []`, Compose Specification, soportado desde
+   Compose v2.24+) para forzar el reemplazo total.
+2. Nombra la red interna del stack `insforge_default` explícito (en vez de
+   dejar que Compose derive el nombre del directorio) — es el nombre que
+   referencian como red externa los `docker-compose.yml` de los proyectos
+   consumidores (ver `kobok-babel/docker-compose.yml` en el repo de esa app).
+
+Un Proxy Host en Nginx Proxy Manager: `api.<dominio>` (o `api-babel.<dominio>`
+si se prefiere mantener el nombre original del primer consumidor) →
+`insforge:7130`. **No crear Proxy Host para `AUTH_PORT` (7131)** — viene bind
+a `127.0.0.1` por defecto en el compose oficial (dashboard admin, confirmado
+contra una instancia real, ver `docs/plan.md` §12 del repo de kobok-babel).
+
+## Onboarding de un proyecto nuevo sobre esta misma instancia
+
+1. Copiar `INSFORGE_URL=http://insforge:7130` + la API key admin/anon ya
+   generadas (no crear nuevas) a su `.env`.
+2. Su `docker-compose.yml` se une a la red externa `insforge_default` (igual
+   que hace `kobok-babel/docker-compose.yml`) para resolver `insforge` por
+   nombre de contenedor.
+3. Elegir nombres de tabla propios que no choquen con los de proyectos
+   existentes (ver "Implicaciones" arriba) y crear su propio bucket de
+   Storage (`POST /api/storage/buckets`, `isPublic: true`).
+4. Sus propias migraciones corren aparte, con su propio script — no hay
+   coordinación de esquema centralizada todavía.
+
+## Backup/restore
+
+✅ **Configurado, corriendo (cron diario 3am) y con un restore real
+ensayado 2026-09-02** — primer patrón formal de backup de este VPS
+(`vps/state.md` documentaba que antes no existía ninguno para ningún app).
+Respalda la instancia COMPLETA (todos los proyectos que cuelguen de ella a
+la vez, no solo uno). Ver `backup.sh` en esta carpeta — `pg_dump` + tar del
+volumen de storage, subido por `rclone` a un remoto DEDICADO
+(`gdrive-backup:`, ver abajo).
+
+**Remote de rclone**: `gdrive:` (el que monta Jellyfin, `vps/rclone-gdrive.md`)
+es `scope=drive.readonly` — no puede escribir. Se usa `gdrive-backup:`,
+un remote separado con `scope=drive.file` (solo puede tocar sus propios
+archivos, nunca los de Jellyfin ni el resto del Drive), creado con:
+```bash
+# En una máquina CON navegador (abre una página de consentimiento de Google):
+rclone authorize "drive" --drive-scope drive.file
+# Pegar el token JSON resultante en el VPS (headless, sin navegador —
+# --non-interactive es OBLIGATORIO acá o se cuelga esperando su propio
+# callback de auth que nunca va a llegar):
+rclone config create gdrive-backup drive scope=drive.file token='<json>' --non-interactive
+```
+
+**Gotcha crítico encontrado en el primer rehearsal real (2026-09-02)**: la
+versión original de `pg_dump` en `backup.sh` usaba `docker exec -t` (con
+pseudo-TTY) para capturar stdout binario a un archivo — el `-t` corrompe
+ese output silenciosamente. El dump resultante parecía íntegro (tamaño
+razonable, checksum estable en la transferencia) pero `pg_restore`/`pg_restore -l`
+fallaban con `could not read from input file: end of file`. **Nunca usar
+`-t`/`-it` en un `docker exec` cuyo stdout se redirige a un archivo
+binario.** Ya corregido en `backup.sh` (sin `-t`).
+
+**Segundo gotcha**: la imagen `ghcr.io/insforge/postgres:v15.13.4` trae
+servidor 15.18 pero `pg_dump`/`pg_restore` embebidos son **18.4** — el dump
+queda en formato 1.16, ilegible para un `postgres:15` genérico. Restaurar
+de verdad requiere esta MISMA imagen (o un cliente `pg_restore` ≥18), no
+alcanza con "cualquier Postgres 15".
+
+**Restore real verificado** (no solo "corrió sin error"): dump bajado del
+VPS, restaurado con `pg_restore` contra un contenedor descartable de la
+misma imagen — las tablas de `kobok-babel` (`books`, `terms`,
+`schema_migrations` con las 5 migraciones en orden, etc.) restauraron
+íntegras. Quedaron 7 errores no-fatales de `pg_cron`/schema `cron` por no
+montar el `postgresql.conf` custom del compose real en el contenedor de
+prueba — limitación del rehearsal simplificado, no del mecanismo de backup.
+
+**Pendiente menor**: rclone avisa que su `client_id` compartido por defecto
+para Drive se retira durante 2026 — crear uno propio en algún momento
+(https://rclone.org/drive/#making-your-own-client-id).

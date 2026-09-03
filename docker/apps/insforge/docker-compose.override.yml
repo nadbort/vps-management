@@ -1,0 +1,26 @@
+# Override sobre el docker-compose.prod.yml OFICIAL de InsForge (sin tocar
+# sus internos) — ver README.md de esta carpeta para el porqué de cada
+# cambio. Uso: `docker compose -f docker-compose.prod.yml -f
+# docker-compose.override.yml up -d` desde /root/insforge en el VPS.
+#
+# OJO: Compose por defecto CONCATENA listas (como `ports:`) al combinar
+# archivos con -f/COMPOSE_FILE, no las reemplaza — un `ports: []` acá NO
+# anula el "${APP_PORT:-7130}:7130" público del compose oficial, solo no le
+# agrega nada (confirmado 2026-09-01 con `docker compose config` real contra
+# esta misma instancia: el puerto seguía publicado con el `[]` ingenuo).
+# Hace falta el tag `!reset` (Compose Specification, soportado desde Compose
+# v2.24+ — este VPS corre v2.32.4) para forzar el reemplazo total de la
+# lista en vez de la concatenación por defecto.
+
+services:
+  insforge:
+    ports: !reset []
+    networks:
+      - insforge-network
+      - npm-docker_default
+
+networks:
+  insforge-network:
+    name: insforge_default
+  npm-docker_default:
+    external: true
