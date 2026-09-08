@@ -40,3 +40,22 @@ El puerto 81 (panel admin) está expuesto directamente a internet (ufw inactivo 
 [`vps/inventory.md`](../../vps/inventory.md)). Cualquier dominio nuevo que se quiera
 proxear (por ejemplo, si más adelante se expone algo de Hermes Agent) se configura
 desde este panel.
+
+## ⚠️ Gotcha real: alias Docker `web` compartido entre apps en `npm-docker_default`
+
+Docker Compose le pone a cada contenedor un alias DNS igual al nombre de su
+*servicio* (`web`, `app`, etc.) — y ese alias se registra en TODAS las
+redes a las que se une el contenedor, **incluida esta red externa
+compartida**. Si dos apps distintas nombran su servicio principal igual
+(caso real: `kobok-babel` y `kobok-lector`, ambos con un servicio `web`),
+terminan **dos contenedores respondiendo al mismo nombre `web`** en
+`npm-docker_default` — un Proxy Host que apunte a `web` queda con
+resolución DNS ambigua/no determinística entre ambos contenedores
+(confirmado 2026-09-08, ver `docker/apps/kobok-lector/README.md`).
+
+**Regla para cualquier Proxy Host nuevo**: configurar siempre `forward_host`
+con el **nombre único del contenedor** (`docker ps` — típicamente
+`<carpeta>-<servicio>-1`, p.ej. `kobok-babel-web-1`), nunca con el nombre
+genérico del servicio compose (`web`, `app`, `api`, ...), aunque hoy no
+choque con ninguna otra app — evita que una app futura con el mismo nombre
+de servicio rompa silenciosamente el ruteo de una app ya en producción.

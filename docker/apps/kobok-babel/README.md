@@ -74,9 +74,19 @@ los secrets nunca se toca en una actualización (excluido del paquete que se
 sube, el archivo que ya vive en el servidor persiste tal cual).
 
 Proxy Hosts en Nginx Proxy Manager (ambos con TLS Let's Encrypt, ya creados):
-`babel.testingnad.space` → `web:3000` (esta app); `api-babel.testingnad.space`
-→ `insforge:7130` (configurado una sola vez como parte del despliegue de la
-instancia compartida, ver `docker/apps/insforge/README.md`).
+`babel.testingnad.space` → `kobok-babel-web-1:3000` (esta app);
+`api-babel.testingnad.space` → `insforge:7130` (configurado una sola vez
+como parte del despliegue de la instancia compartida, ver
+`docker/apps/insforge/README.md`).
+
+⚠️ **`forward_host` corregido 2026-09-08** de `web` a `kobok-babel-web-1`
+(nombre único del contenedor) — al desplegar `kobok-lector` (que también
+llama `web` a su servicio compose) apareció un segundo contenedor
+respondiendo al mismo alias `web` en la red compartida `npm-docker_default`,
+con riesgo real de que NPM enrutara tráfico de esta app al contenedor
+equivocado. Ver el detalle completo en
+`docker/apps/kobok-lector/README.md` y la advertencia general en
+`docker/apps/nginx-proxy-manager/README.md`.
 
 El bucket de Storage de esta app (`kobok-babel`, público) ya está creado
 contra la instancia compartida — ver `INSFORGE_STORAGE_BUCKET` en

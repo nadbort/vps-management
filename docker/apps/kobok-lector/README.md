@@ -14,11 +14,10 @@ vale la pena anotar una sola vez y no volver a pagar por redefinir.
   repo Git propio separado de este — mismo patrón que `kobok-babel`.
 - **Arquitectura completa**: `docs/plan.md` y `CLAUDE.md` dentro del repo de
   la app.
-- **Estado**: ✅ **Desplegado y corriendo** (desde 2026-09-08). Contenedor
-  `kobok-lector-web-1`. Falta el Proxy Host en NPM para `lector.testingnad.space`
-  (pendiente — requiere credenciales del panel admin de NPM, no
-  automatizado en este despliegue; ver sección "Pendiente" abajo). 92 tests
-  (`node --test`) y `next build` real en verde antes de desplegar.
+- **Estado**: ✅ **Desplegado y público** (desde 2026-09-08). Contenedor
+  `kobok-lector-web-1`, publicado por NPM en `lector.testingnad.space` →
+  `kobok-lector-web-1:3000` (TLS Let's Encrypt). 92 tests (`node --test`) y
+  `next build` real en verde antes de desplegar.
 
 ## Backend: InsForge COMPARTIDO con kobok-babel (mismo criterio, segunda app real)
 
@@ -106,17 +105,27 @@ kobok-babel** (`https://api-babel.testingnad.space`) — es instancia-wide,
 no app-específico, así que no hace falta un Proxy Host nuevo solo para
 esto (el nombre "babel" en la URL es cosmético/heredado, no funcional).
 
-## Pendiente
+## Gotcha real encontrado al desplegar: colisión del alias Docker `web`
 
-⚠️ **Proxy Host de NPM para `lector.testingnad.space` → `web:3000` (TLS
-Let's Encrypt) NO creado todavía** — requiere las credenciales del panel
-admin de NPM (puerto 81), que por seguridad no se documentan en este repo
-(ver `docker/apps/nginx-proxy-manager/README.md`). El contenedor
-`kobok-lector-web-1` ya está corriendo y unido a `npm-docker_default`,
-listo para que NPM le hable por nombre de contenedor apenas se cree el
-Proxy Host — falta ese único paso manual para que la app sea alcanzable
-públicamente. Actualizar esta sección (y `vps/state.md`) a "Desplegado y
-público" una vez creado.
+Docker Compose le da a cada contenedor un alias DNS igual al nombre de su
+*servicio* (acá `web`, igual que en kobok-babel) — y ese alias se registra
+en TODAS las redes a las que se une el contenedor, **incluida la red
+externa compartida `npm-docker_default`**. Como kobok-babel y kobok-lector
+llaman los dos `web` a su servicio, al desplegar este segundo contenedor
+quedaron **dos contenedores respondiendo al mismo nombre `web`** en esa red
+compartida — el Proxy Host de `babel.testingnad.space` (que apuntaba a
+`web`) pasó a tener resolución DNS ambigua/no determinística, con riesgo
+real de que NPM le mandara tráfico al contenedor equivocado de forma
+intermitente.
+
+**Corregido 2026-09-08** en ambos Proxy Hosts: usar el **nombre único del
+contenedor** (`kobok-babel-web-1` / `kobok-lector-web-1`, siempre presente
+además del alias de servicio) como `forward_host`, nunca el alias
+compartido `web`. Ver la advertencia agregada en
+`docker/apps/nginx-proxy-manager/README.md` — **cualquier app nueva que se
+una a `npm-docker_default` con un servicio compose llamado `web` (u otro
+nombre genérico ya usado por otra app) debe configurar su Proxy Host contra
+el nombre del contenedor, no contra el nombre del servicio.**
 
 ## Backup/restore
 
