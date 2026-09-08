@@ -15,9 +15,10 @@ de la misma instancia en vez de levantar una por app.
   `docker/apps/hermes-agent/`.
 - **Carpeta en el VPS**: `/root/insforge` (nombre genérico, no
   `kobok-babel-insforge` — refleja que no es de una sola app).
-- **Primer consumidor**: `kobok-babel` (ver `docker/apps/kobok-babel/`
+- **Consumidores**: `kobok-babel` (primero, ver `docker/apps/kobok-babel/`
   en este mismo repo, y `docs/plan.md` §8/§12 del repo de esa app para el
-  contrato de API completo, ya confirmado contra una instancia real).
+  contrato de API completo, ya confirmado contra una instancia real) y
+  `kobok-lector` (segundo, ver `docker/apps/kobok-lector/`).
 
 ## Implicaciones de ser compartida (leer antes de agregar un segundo proyecto)
 
@@ -86,7 +87,16 @@ contra una instancia real, ver `docs/plan.md` §12 del repo de kobok-babel).
    nombre de contenedor.
 3. Elegir nombres de tabla propios que no choquen con los de proyectos
    existentes (ver "Implicaciones" arriba) y crear su propio bucket de
-   Storage (`POST /api/storage/buckets`, `isPublic: true`).
+   Storage (`POST /api/storage/buckets`, body `{bucketName, isPublic:
+   true}` — el campo se llama `bucketName`, no `name`). **Convención
+   definida en la práctica con el segundo proyecto real (`kobok-lector`,
+   2026-09-08)**: prefijar TODAS las tablas del proyecto con un prefijo
+   corto y propio (`lector_` en ese caso) — **incluida la tabla de control
+   de migraciones** (`lector_schema_migrations`, nunca `schema_migrations`
+   a secas, que ya usa `kobok-babel` en la misma base). Sin este prefijo en
+   ESA tabla en particular, dos proyectos que corran `scripts/migrate.sh`
+   de forma independiente terminarían compartiendo (y corrompiendo) el
+   mismo tracking de versiones aplicadas.
 4. Sus propias migraciones corren aparte, con su propio script — no hay
    coordinación de esquema centralizada todavía.
 

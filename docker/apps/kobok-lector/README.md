@@ -1,0 +1,128 @@
+# Kobok Lector
+
+Lector de obras complejas en español (filosofía, historia, sagas literarias
+extensas) con memoria de contexto en 3 niveles — Global (Mundo Real) /
+Universo o Saga / Libro específico — y búsqueda en cascada antes de gastar
+una consulta nueva a un LLM. Fork de `kobok-babel` (app hermana de
+aprendizaje de idiomas): reusa su pipeline de EPUB, el lector con
+paginación/selección y el patrón de auth+deploy contra InsForge, pero es
+una app completamente independiente con un propósito distinto — no hay
+"vocabulario desconocido" que traducir, hay conceptos/referencias/lore que
+vale la pena anotar una sola vez y no volver a pagar por redefinir.
+
+- **Repo**: `kobok-lector` (`github.com/nadbort/kobok-lector`, privado),
+  repo Git propio separado de este — mismo patrón que `kobok-babel`.
+- **Arquitectura completa**: `docs/plan.md` y `CLAUDE.md` dentro del repo de
+  la app.
+- **Estado**: ✅ **Desplegado y corriendo** (desde 2026-09-08). Contenedor
+  `kobok-lector-web-1`. Falta el Proxy Host en NPM para `lector.testingnad.space`
+  (pendiente — requiere credenciales del panel admin de NPM, no
+  automatizado en este despliegue; ver sección "Pendiente" abajo). 92 tests
+  (`node --test`) y `next build` real en verde antes de desplegar.
+
+## Backend: InsForge COMPARTIDO con kobok-babel (mismo criterio, segunda app real)
+
+La instancia de InsForge en `/root/insforge` (ver
+`docker/apps/insforge/README.md`) ahora sirve a DOS proyectos reales:
+kobok-babel y este. Mismas API keys (`INSFORGE_API_KEY`/
+`NEXT_PUBLIC_INSFORGE_ANON_KEY`, no se generaron nuevas), mismo Postgres,
+mismo schema `public` compartido.
+
+**Convención de prefijo de tabla, definida en la práctica por primera vez
+acá** (el README de InsForge la dejaba pendiente "a definir con el segundo
+proyecto real"): **todas** las tablas de kobok-lector van prefijadas
+`lector_` — incluida la tabla de control de migraciones
+(`lector_schema_migrations`, NO `schema_migrations`, que ya usa
+kobok-babel para lo suyo en la misma base). Confirmado sin colisión
+(`\dt public.*` muestra ambos juegos de tablas coexistiendo). Cualquier
+proyecto futuro sobre esta misma instancia debería seguir el mismo patrón:
+un prefijo corto y propio en TODAS sus tablas, sin excepción.
+
+El bucket de Storage de esta app (`kobok-lector`, público) es propio —
+creado vía `POST /api/storage/buckets {bucketName: "kobok-lector",
+isPublic: true}` contra la instancia compartida.
+
+## Modelo de lookup enciclopédico: DeepSeek + `:online` vía OpenRouter
+
+El nivel nuevo (memoria de 3 niveles, `/api/concepts/lookup`) NO usa
+Perplexity ni ningún servicio separado — usa OpenRouter con el modelo
+`deepseek/deepseek-v4-flash-0731:online` (env `OPENROUTER_CONCEPT_MODEL`),
+mismo `OPENROUTER_API_KEY` que el resto de las llamadas. El sufijo
+`:online` agrega búsqueda web real (vía Exa) a cualquier modelo de
+OpenRouter — mucho más barato que un modelo con búsqueda nativa tipo Sonar
+Pro (~$0.0076 por consulta grounded, confirmado con pruebas reales, contra
+~$15/M tokens de salida de Sonar Pro). El id del modelo va **pineado a una
+fecha concreta** — el alias `deepseek/deepseek-v4-flash-latest` NO es
+invocable en OpenRouter (probado: HTTP 400 "not a valid model ID") —
+actualizar `OPENROUTER_CONCEPT_MODEL` a mano cuando DeepSeek saque una
+versión nueva de la familia "flash".
+
+Las citas que devuelve el modelo vienen en
+`choices[0].message.annotations[].url_citation.{url,title}` (confirmado
+contra la API real, no documentado en ningún lado de OpenRouter) — siempre
+trae un número fijo (5 en las pruebas), sin relación con la relevancia real
+del término, así que la UI las muestra como "fuentes de referencia"
+secundarias, nunca como prueba de verificación.
+
+Prompt de clasificación probado con 8 casos reales (filosofía —
+Spinoza/Kant—, lore de sagas ficticias —Canción de Hielo y Fuego—, hechos
+históricos reales dentro de una novela —Cien años de soledad—, y spoilers
+puntuales de trama) — clasificó los 8 correctamente, incluidos los casos
+ambiguos a propósito (evento histórico real narrado dentro de ficción →
+'global'; cargo ficticio recurrente en la saga → 'saga'; giro de trama
+puntual → 'book').
+
+## Despliegue
+
+Desplegado por primera vez 2026-09-08.
+
+```bash
+ssh hetzner-vps
+cd /root
+git clone git@github.com:nadbort/kobok-lector.git
+cd kobok-lector
+cp apps/web/.env.example .env && chmod 600 .env
+# rellenar: OPENROUTER_API_KEY (reusa la de kobok-babel/gbrain/hermes-agent),
+# INSFORGE_API_KEY/NEXT_PUBLIC_INSFORGE_ANON_KEY (las YA generadas de la
+# instancia compartida, no crear nuevas), NEXT_PUBLIC_INSFORGE_URL
+# (reusa https://api-babel.testingnad.space, ver abajo), DATABASE_URL
+# (mismo host/password que kobok-babel, host "postgres" en insforge_default)
+ssh hetzner-vps bash /root/insforge/backup.sh   # backup puntual antes de migrar (instancia compartida)
+docker compose build web
+docker compose run --rm web bash scripts/migrate.sh   # solo tablas lector_*
+docker compose up -d
+```
+
+Llave SSH de deploy dedicada y restringida (nueva, distinta de la de
+kobok-babel): `github-actions-deploy-kobok-lector`, entrada en
+`authorized_keys` del VPS con `command="bash
+/root/kobok-lector/scripts/remote-deploy.sh"`. Secrets de GitHub Actions:
+`DEPLOY_SSH_KEY`, `DEPLOY_SSH_HOST`. Deploy automático en cada push a
+`main` (mismo mecanismo que kobok-babel: `git reset --hard` + build +
+migrar + `docker compose up -d`).
+
+**`NEXT_PUBLIC_INSFORGE_URL` reusa el gateway público que ya expone
+kobok-babel** (`https://api-babel.testingnad.space`) — es instancia-wide,
+no app-específico, así que no hace falta un Proxy Host nuevo solo para
+esto (el nombre "babel" en la URL es cosmético/heredado, no funcional).
+
+## Pendiente
+
+⚠️ **Proxy Host de NPM para `lector.testingnad.space` → `web:3000` (TLS
+Let's Encrypt) NO creado todavía** — requiere las credenciales del panel
+admin de NPM (puerto 81), que por seguridad no se documentan en este repo
+(ver `docker/apps/nginx-proxy-manager/README.md`). El contenedor
+`kobok-lector-web-1` ya está corriendo y unido a `npm-docker_default`,
+listo para que NPM le hable por nombre de contenedor apenas se cree el
+Proxy Host — falta ese único paso manual para que la app sea alcanzable
+públicamente. Actualizar esta sección (y `vps/state.md`) a "Desplegado y
+público" una vez creado.
+
+## Backup/restore
+
+El backup es de la instancia compartida de InsForge, no específico de esta
+app — ver `docker/apps/insforge/README.md` y `docker/apps/insforge/backup.sh`
+en este mismo repo. Un restore de ese backup trae de vuelta los datos de
+kobok-lector junto con los de kobok-babel y cualquier otro proyecto que
+cuelgue de la misma instancia; no hay manera de restaurar solo kobok-lector
+de forma aislada con este mecanismo.

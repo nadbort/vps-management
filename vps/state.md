@@ -4,7 +4,7 @@
 > cambies o elimines algo en el servidor. Si algo aquí no coincide con lo que ves al
 > conectarte (`docker ps -a`), confía en el servidor y corrige este archivo.
 
-Última auditoría: **2026-09-03**
+Última auditoría: **2026-09-08**
 
 ## Aplicaciones corriendo en Docker
 
@@ -25,6 +25,7 @@
 | InsForge (compartida) | `/root/insforge` | `127.0.0.1:5430/5432/7133` (loopback), 7130-7131 solo interno | `api-babel.testingnad.space` (vía NPM, HTTPS) | Corriendo (desplegado 2026-09-02). Backend self-hosted compartido (Postgres+PostgREST+Auth+Storage); primer consumidor es Kobok Babel, pensado para colgar más proyectos. Backup diario 3am por cron a `gdrive-backup:`, restore ya ensayado | Ver [`docker/apps/insforge/README.md`](../docker/apps/insforge/README.md) |
 | Kobok Babel | `/root/kobok-babel` | ninguno (aislado; solo `insforge_default` + `npm-docker_default`) | `babel.testingnad.space` (vía NPM, HTTPS) | Corriendo (desplegado 2026-09-02). App de lectura asistida multi-idioma (Next.js), reemplazo moderno de Lute v3; usa InsForge compartido como backend | Ver [`docker/apps/kobok-babel/README.md`](../docker/apps/kobok-babel/README.md) |
 | Kobok Babel → gbrain sync | `/root/kobok-babel-gbrain-sync` | — (script, sin puerto) | — | Corriendo (agregado 2026-09-03). Cron cada 10 min: sincroniza notas de lectura de Kobok Babel hacia gbrain vía Hermes | Ver [`docker/apps/kobok-babel-gbrain-sync/README.md`](../docker/apps/kobok-babel-gbrain-sync/README.md) |
+| Kobok Lector | `/root/kobok-lector` | ninguno (aislado; solo `insforge_default` + `npm-docker_default`) | `lector.testingnad.space` (⚠️ Proxy Host de NPM PENDIENTE — falta acceso al panel admin, contenedor ya corriendo y listo) | Corriendo (desplegado 2026-09-08), sin publicar todavía. Lector de obras complejas en español (filosofía/historia/sagas) con memoria de contexto de 3 niveles (Global/Universo/Libro) y lookup enciclopédico vía OpenRouter (DeepSeek + `:online`); fork de Kobok Babel, usa InsForge compartido con tablas propias `lector_*` | Ver [`docker/apps/kobok-lector/README.md`](../docker/apps/kobok-lector/README.md) |
 
 ## Clientes fuera del VPS
 
@@ -47,11 +48,11 @@
 
 - `n8n-docker_default` (n8n, y ahora también Qdrant — así n8n le habla por nombre
   de contenedor `qdrant`)
-- `npm-docker_default` (la comparten NPM, Jellyfin, In-Apps Builder, InsForge y
-  Kobok Babel)
-- `insforge_default` (la crea el stack de InsForge; Kobok Babel se une para
-  hablarle a InsForge por nombre de contenedor — y cualquier proyecto futuro
-  que cuelgue de la misma instancia compartida)
+- `npm-docker_default` (la comparten NPM, Jellyfin, In-Apps Builder, InsForge,
+  Kobok Babel y Kobok Lector)
+- `insforge_default` (la crea el stack de InsForge; Kobok Babel y Kobok Lector
+  se unen para hablarle a InsForge por nombre de contenedor — y cualquier
+  proyecto futuro que cuelgue de la misma instancia compartida)
 - El indexador de Course RAG (contenedor on-demand, no queda corriendo) se conecta
   a ambas redes para poder hablarle a Qdrant y a Jellyfin.
 - Hermes usa `network_mode: host` (no crea red propia, comparte la red del host).
