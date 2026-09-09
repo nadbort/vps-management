@@ -64,6 +64,17 @@ sin backfill necesario):
   usuarios (es una caché pública, no hay "mi copia" a nivel global) —
   aceptable con un solo usuario real hoy, revisar si la app suma más
   usuarios.
+- **Bug real en producción, encontrado y corregido el mismo día**: un
+  concepto cacheado ANTES de la unificación de taxonomía (categoría vieja
+  tipo "persona"/"lugar") crasheaba toda la app al volver a mostrarlo —
+  `WordSheet.tsx` accedía a `CATEGORY_INFO[categoría].color` sin verificar
+  que la categoría fuera una de las 12 reconocidas. El usuario lo reportó
+  con un video; se reprodujo con Playwright (mouse drag real de
+  EXACTAMENTE 2 palabras en escritorio — con 3+ el flujo pasa por la barra
+  de selección, otra rama de código, sin el bug). Corregido con un chequeo
+  que degrada a "sin badge" ante cualquier categoría no reconocida en vez
+  de reventar. 3 filas viejas encontradas y borradas en
+  `lector_concepts_global` para que se regeneren frescas.
 
 ## Backend: InsForge COMPARTIDO con kobok-babel (mismo criterio, segunda app real)
 
