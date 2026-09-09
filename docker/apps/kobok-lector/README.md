@@ -142,6 +142,39 @@ una a `npm-docker_default` con un servicio compose llamado `web` (u otro
 nombre genérico ya usado por otra app) debe configurar su Proxy Host contra
 el nombre del contenedor, no contra el nombre del servicio.**
 
+## Import de PDF (2026-09-09), mismo pipeline de lectura que EPUB
+
+Nuevo paquete `@kobok-lector/pdf-import`: extrae texto + imágenes
+embebidas de un PDF con `pdfjs-dist` (sin renderizar páginas — nunca
+`node-canvas`) y las reconstruye como el MISMO `content_html` tokenizado
+(`.lt-tok`) que produce el import de EPUB, para que el lector no distinga
+entre formatos. Una sección por página (sin detección de capítulos en
+v1). Detalle completo del algoritmo y limitaciones (sin OCR, heurística de
+párrafos por posición, sin multi-columna) en
+`packages/pdf-import/README.md` del repo de la app.
+
+**Tres gotchas reales de producción que solo aparecen en un build de
+Docker de verdad** (nunca en local — si se toca este paquete a futuro,
+verificar siempre contra un `docker build` real antes de dar por
+resuelto):
+1. `skipLibCheck: true` obligatorio — los tipos de `pdfjs-dist` 6.x asumen
+   TS ≥5.7 (TypedArrays genéricos), este repo pinea TS 5.6.
+2. `pdfjs-dist/standard_fonts/*.pfb` (sustitución de glifos para PDFs sin
+   fuentes embebidas, el caso más común) no sobrevive el tracer de
+   `output: standalone` de Next.js — Turbopack empaqueta el JS de pdfjs
+   dentro de un chunk, así que esos archivos de DATOS (leídos por ruta en
+   runtime, no importados) quedan invisibles para el tracer. Corregido
+   copiándolos a mano en `apps/web/Dockerfile` a `/app/pdfjs-standard-fonts/`.
+3. El "fake worker" de pdfjs-dist (SIEMPRE necesita uno, hasta en Node)
+   tampoco se resolvía — `import()` dinámico apuntando a una ruta que no
+   existe en el bundle. Corregido con un import estático de efecto lateral
+   de `pdf.worker.mjs` al principio de `pdf-import/src/index.ts`.
+
+Verificado de punta a punta contra un `docker build` real (imagen de
+prueba, contenedor corriendo, import real vía HTTP) antes de desplegar, y
+de nuevo contra producción real después de desplegar — no solo tests
+unitarios.
+
 ## Backup/restore
 
 El backup es de la instancia compartida de InsForge, no específico de esta
