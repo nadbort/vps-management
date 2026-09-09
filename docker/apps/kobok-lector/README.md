@@ -16,8 +16,23 @@ vale la pena anotar una sola vez y no volver a pagar por redefinir.
   la app.
 - **Estado**: ✅ **Desplegado y público** (desde 2026-09-08). Contenedor
   `kobok-lector-web-1`, publicado por NPM en `lector.testingnad.space` →
-  `kobok-lector-web-1:3000` (TLS Let's Encrypt). 92 tests (`node --test`) y
-  `next build` real en verde antes de desplegar.
+  `kobok-lector-web-1:3000` (TLS Let's Encrypt). 104 tests (`node --test`,
+  apps/web) + 21 (api-types) y `next build` real en verde antes de
+  desplegar.
+
+**2026-09-09**: dos cambios de producto sobre la memoria de 3 niveles
+(`db/migrations/0002_*.sql` en el repo de la app, tablas vacías al migrar,
+sin backfill necesario):
+- Cada concepto guardado ahora trae `category` (persona/lugar/evento/
+  objeto/organización/idioma_o_término/concepto/obra/otro — para íconos) y
+  `related_terms` (0-6 términos conectados, clickeables en la UI para
+  "saltar" a un lookup nuevo sin volver a seleccionar texto en el libro).
+- **`lector_sagas` y `lector_concepts_saga` pasaron de compartidas entre
+  todos los usuarios a PRIVADAS por usuario** — dos usuarios que lean la
+  MISMA saga (ej. ambos crean "Canción de Hielo y Fuego") no se ven entre
+  sí, cada uno arma su propia colección. `lector_concepts_global` (Mundo
+  Real) sigue compartida sin cambios — un hecho histórico/filosófico real
+  es objetivamente el mismo sin importar quién lo lee.
 
 ## Backend: InsForge COMPARTIDO con kobok-babel (mismo criterio, segunda app real)
 
