@@ -33,6 +33,30 @@ sin backfill necesario):
   sí, cada uno arma su propia colección. `lector_concepts_global` (Mundo
   Real) sigue compartida sin cambios — un hecho histórico/filosófico real
   es objetivamente el mismo sin importar quién lo lee.
+- **Import de PDF** (`@kobok-lector/pdf-import`): mismo pipeline de lectura
+  que EPUB — extrae texto+imágenes con `pdfjs-dist` y las reconstruye como
+  el mismo `content_html` tokenizado (una sección por página, sin OCR, sin
+  reconstrucción de layout multi-columna, sin detección de capítulos).
+- **Unificación de vocabulario+conceptos en un solo flujo**: `/api/lookup`
+  y `/api/concepts/lookup` (dos pestañas separadas, "Vocabulario" con
+  niveles Nueva/En progreso/Dominada/Ignorar + "Concepto/Referencia") se
+  reemplazaron por un único `/api/context/lookup` — CUALQUIER selección de
+  texto se clasifica en una de 12 categorías fijas (`general_vocabulary`,
+  `technical_concept`, `real_person`, `fictional_character`,
+  `real_location`, `fictional_location`, `real_historical_event`,
+  `fictional_event`, `real_organization_movement`, `fictional_faction`,
+  `fictional_system_magic`, `real_work_text`), y el nivel (global/saga/book)
+  se DERIVA server-side de esa categoría (nunca se le pide `is_fictional`
+  al LLM aparte — es 100% deducible del nombre de la categoría, evita
+  respuestas internamente inconsistentes). El subrayado en el lector ahora
+  colorea por categoría (12 colores fijos, ver `WordSheet.tsx`/
+  `packages/selection`), no por nivel de dominio — el sistema de niveles
+  (Nueva/En progreso/Dominada/Ignorar) se eliminó de la UI. El botón único
+  "Agregar" es puramente visual (confirma "Guardado ✓"), no persiste nada
+  nuevo — la memoria de 3 niveles ya guarda todo sola en la cascada.
+  `lector_definitions`/`lector_terms`/`lector_term_meanings` quedan en el
+  schema sin código que las use (aditivo, no se borraron). Sin migración de
+  esquema — `category` ya era `text` sin CHECK constraint.
 
 ## Backend: InsForge COMPARTIDO con kobok-babel (mismo criterio, segunda app real)
 
