@@ -57,6 +57,13 @@ sin backfill necesario):
   `lector_definitions`/`lector_terms`/`lector_term_meanings` quedan en el
   schema sin código que las use (aditivo, no se borraron). Sin migración de
   esquema — `category` ya era `text` sin CHECK constraint.
+- **Botón "Eliminar"** reemplaza al "Agregar" original (que no hacía nada —
+  el guardado ya es automático en la cascada): `/api/concepts/delete` borra
+  la fila del nivel donde esté guardada y el lector quita el resaltado al
+  instante. Para `scope: 'global'` borra la fila COMPARTIDA entre todos los
+  usuarios (es una caché pública, no hay "mi copia" a nivel global) —
+  aceptable con un solo usuario real hoy, revisar si la app suma más
+  usuarios.
 
 ## Backend: InsForge COMPARTIDO con kobok-babel (mismo criterio, segunda app real)
 
