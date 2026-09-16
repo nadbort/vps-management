@@ -1,0 +1,40 @@
+# Override sobre el docker-compose.prod.yml OFICIAL de InsForge (sin tocar
+# sus internos) — mismo patrón que /root/insforge/docker-compose.override.yml
+# (ver docker/apps/insforge/README.md en vps-management para el porqué de
+# cada cambio). Uso: `docker compose -f docker-compose.prod.yml -f
+# docker-compose.override.yml up -d` desde /root/medicai-insforge en el VPS.
+#
+# Instancia DEDICADA a MEDICAI (no la compartida de /root/insforge) — decisión
+# 2026-09-16. Red interna nombrada explícitamente `medicai-insforge_default`
+# para no chocar con `insforge_default` de la instancia compartida.
+#
+# OJO: Compose CONCATENA listas (`ports:`) al combinar archivos, no las
+# reemplaza — hace falta `!reset` (Compose Specification, v2.24+) para
+# forzar el reemplazo total en vez de que el mapeo público del compose
+# oficial siga vivo.
+#
+# Además de `insforge` (7130), esta instancia también resetea los puertos
+# loopback de `postgres`/`postgrest`/`deno` (5432/5430/7133 por defecto) —
+# la instancia COMPARTIDA de /root/insforge ya los tiene tomados en el host
+# (mismos defaults), y ninguno de los dos hace falta publicarlo: todo el
+# tráfico entre servicios va por la red interna `insforge-network`, y
+# `backup.sh`/migraciones usan `docker exec`, no el puerto del host.
+
+services:
+  postgres:
+    ports: !reset []
+  postgrest:
+    ports: !reset []
+  deno:
+    ports: !reset []
+  insforge:
+    ports: !reset []
+    networks:
+      - insforge-network
+      - npm-docker_default
+
+networks:
+  insforge-network:
+    name: medicai-insforge_default
+  npm-docker_default:
+    external: true

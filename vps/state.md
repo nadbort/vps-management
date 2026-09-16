@@ -4,7 +4,7 @@
 > cambies o elimines algo en el servidor. Si algo aquí no coincide con lo que ves al
 > conectarte (`docker ps -a`), confía en el servidor y corrige este archivo.
 
-Última auditoría: **2026-09-08**
+Última auditoría: **2026-09-16**
 
 ## Aplicaciones corriendo en Docker
 
@@ -26,6 +26,8 @@
 | Kobok Babel | `/root/kobok-babel` | ninguno (aislado; solo `insforge_default` + `npm-docker_default`) | `babel.testingnad.space` (vía NPM, HTTPS) | Corriendo (desplegado 2026-09-02). App de lectura asistida multi-idioma (Next.js), reemplazo moderno de Lute v3; usa InsForge compartido como backend | Ver [`docker/apps/kobok-babel/README.md`](../docker/apps/kobok-babel/README.md) |
 | Kobok Babel → gbrain sync | `/root/kobok-babel-gbrain-sync` | — (script, sin puerto) | — | Corriendo (agregado 2026-09-03). Cron cada 10 min: sincroniza notas de lectura de Kobok Babel hacia gbrain vía Hermes | Ver [`docker/apps/kobok-babel-gbrain-sync/README.md`](../docker/apps/kobok-babel-gbrain-sync/README.md) |
 | Kobok Lector | `/root/kobok-lector` | ninguno (aislado; solo `insforge_default` + `npm-docker_default`) | `lector.testingnad.space` (vía NPM, HTTPS) | Corriendo y público (desplegado 2026-09-08). Lector de obras complejas en español (filosofía/historia/sagas) con memoria de contexto de 3 niveles (Global/Universo/Libro) y lookup enciclopédico vía OpenRouter (DeepSeek + `:online`); fork de Kobok Babel, usa InsForge compartido con tablas propias `lector_*` | Ver [`docker/apps/kobok-lector/README.md`](../docker/apps/kobok-lector/README.md) |
+| MEDICAI InsForge (dedicada) | `/root/medicai-insforge` | ninguno (aislado; solo `npm-docker_default`) | `api-medicai.testingnad.space` (pendiente crear Proxy Host en NPM) | Corriendo (desplegado 2026-09-16). Instancia InsForge DEDICADA a MEDICAI (no comparte con `/root/insforge`); commit fijado a `246416b1` por un bug real de empaquetado en HEAD de upstream (`csv-parse` faltante en la imagen) | Ver [`docker/apps/medicai-insforge/README.md`](../docker/apps/medicai-insforge/README.md) |
+| MEDICAI | `/root/medicai` | ninguno (aislado; solo `npm-docker_default` + `medicai-insforge_default`) | `medicai.testingnad.space` (pendiente crear Proxy Host en NPM) | Contenedor corriendo (desplegado 2026-09-16), andamiaje inicial Next.js sin funcionalidad de producto todavía; `/api/health` verificado contra el backend dedicado real | Ver [`docker/apps/medicai/README.md`](../docker/apps/medicai/README.md) |
 
 ## Clientes fuera del VPS
 
@@ -53,6 +55,9 @@
 - `insforge_default` (la crea el stack de InsForge; Kobok Babel y Kobok Lector
   se unen para hablarle a InsForge por nombre de contenedor — y cualquier
   proyecto futuro que cuelgue de la misma instancia compartida)
+- `medicai-insforge_default` (la crea el stack de MEDICAI InsForge, instancia
+  DEDICADA — solo MEDICAI se une; nombre explícito en el override para no
+  chocar con `insforge_default`)
 - El indexador de Course RAG (contenedor on-demand, no queda corriendo) se conecta
   a ambas redes para poder hablarle a Qdrant y a Jellyfin.
 - Hermes usa `network_mode: host` (no crea red propia, comparte la red del host).
