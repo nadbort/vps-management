@@ -5,10 +5,12 @@ TypeScript, `pnpm`), sin funcionalidad de producto todavía. Sin repo Git
 remoto propio por ahora — vive directo en `/root/medicai` con `git init`
 local (hecho por `create-next-app`).
 
-- **Estado**: ✅ Contenedor corriendo (`medicai-web-1`), build de Docker
-  verificado de verdad (no solo build local) y `/api/health` confirmado
-  contra el backend real — ver abajo. **Sin Proxy Host en NPM todavía**, no
-  accesible por `medicai.testingnad.space` hasta crearlo.
+- **Estado**: ✅ Desplegado, público y con HTTPS (desde 2026-09-16).
+  Contenedor `medicai-web-1`, build de Docker verificado de verdad (no solo
+  build local), publicado por NPM en `medicai.testingnad.space` →
+  `medicai-web-1:3000` (TLS Let's Encrypt). `/api/health` confirmado en
+  producción real: `curl https://medicai.testingnad.space/api/health` →
+  `{"status":"ok","insforge":"ok"}`.
 - **Carpeta en el VPS**: `/root/medicai`.
 
 ## Backend: InsForge DEDICADO, no compartido
@@ -46,22 +48,39 @@ imagen usa `pnpm` vía `corepack`; `pnpm-workspace.yaml` trae un bloque
 `pnpm install --frozen-lockfile` falla en el build de Docker con
 `ERR_PNPM_IGNORED_BUILDS`.
 
-## Proxy Host pendiente en Nginx Proxy Manager
+## Proxy Host en Nginx Proxy Manager
 
-⚠️ **No creado todavía** — requiere el panel de NPM (credenciales no
-documentadas en este repo). Crear un Proxy Host:
+Creado 2026-09-16, vía la **API REST de NPM** (`POST /api/tokens` +
+`POST/PUT /api/nginx/proxy-hosts` + `POST /api/nginx/certificates`) en vez
+del panel — más rápido para un despliegue con dos dominios nuevos, y deja
+el `forward_host` documentado en texto en vez de solo en una captura.
+Requirió las credenciales de admin del panel (no se guardan en este repo).
 
 - Dominio: `medicai.testingnad.space`
 - `forward_host`: `medicai-web-1` (nombre único de contenedor, fijado por
   `container_name:` en el compose — ver el gotcha de alias compartido en
   `docker/apps/nginx-proxy-manager/README.md`)
 - Puerto: `3000`
-- SSL: Let's Encrypt, forzar HTTPS
+- SSL: Let's Encrypt (emitido por API, `dns_challenge: false` — requiere
+  que el DNS ya apunte a `178.104.225.166` antes del `POST
+  /api/nginx/certificates`, si no el challenge HTTP-01 falla), `ssl_forced: true`
 
-Ver también el Proxy Host pendiente de `api-medicai.testingnad.space` en
-`docker/apps/medicai-insforge/README.md` — sin ese, el navegador no puede
-hablarle a InsForge y la app no funciona en producción aunque el contenedor
-esté corriendo.
+**Gotcha real del schema de la API de certificados**: `POST
+/api/nginx/certificates` con `meta.letsencrypt_email` /
+`meta.letsencrypt_agree` falla con `400 additionalProperties` — el schema
+real (`/app/schema/components/certificate-object.json` dentro del
+contenedor `npm-docker-app-1`) solo acepta `dns_challenge`,
+`dns_provider`/`dns_provider_credentials`, `propagation_seconds`,
+`key_type`, `certificate`/`certificate_key` bajo `meta`. Basta con `{"meta":
+{"dns_challenge": false}}`.
+
+DNS: registro A agregado por el usuario en el panel del registrador
+(`registrar-servers.com`) apuntando a `178.104.225.166` — mismo proveedor
+que el resto de subdominios `*.testingnad.space` (no hay wildcard, cada
+subdominio es un registro A propio).
+
+Ver también `api-medicai.testingnad.space` en
+`docker/apps/medicai-insforge/README.md` (mismo procedimiento).
 
 ## Backup/restore
 

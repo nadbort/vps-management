@@ -7,12 +7,11 @@ optó por una instancia propia en vez de colgar del InsForge compartido —
 decisión 2026-09-16, sin necesidad documentada todavía de compartir
 `auth.users`/tablas con esos otros proyectos.
 
-- **Estado**: ✅ Desplegado y corriendo (desde 2026-09-16). 4 contenedores
-  (`medicai-insforge-insforge-1`, `medicai-insforge-postgres-1`,
+- **Estado**: ✅ Desplegado, público y con HTTPS (desde 2026-09-16). 4
+  contenedores (`medicai-insforge-insforge-1`, `medicai-insforge-postgres-1`,
   `medicai-insforge-postgrest-1`, `medicai-insforge-deno-1`), todos en
   loopback/red interna. Publicado por NPM en `api-medicai.testingnad.space`
-  → `medicai-insforge-insforge-1:7130` (pendiente de crear el Proxy Host,
-  ver abajo).
+  → `medicai-insforge-insforge-1:7130` (TLS Let's Encrypt).
 - **Repo**: clon oficial sin modificar (`github.com/InsForge/InsForge`), NO
   vendoreado acá — igual que `docker/apps/insforge/`.
 - **Carpeta en el VPS**: `/root/medicai-insforge`.
@@ -107,11 +106,11 @@ docker exec medicai-insforge-insforge-1 wget -qO- \
   http://localhost:7130/api/storage/buckets
 ```
 
-## Proxy Host pendiente en Nginx Proxy Manager
+## Proxy Host en Nginx Proxy Manager
 
-⚠️ **No creado todavía** — requiere el panel de NPM (credenciales no
-documentadas en este repo, ver `docker/apps/nginx-proxy-manager/README.md`).
-Crear un Proxy Host:
+Creado 2026-09-16 vía la API REST de NPM (ver el mismo procedimiento y el
+gotcha del schema de `meta` de certificados en
+`docker/apps/medicai/README.md`).
 
 - Dominio: `api-medicai.testingnad.space`
 - `forward_host`: `medicai-insforge-insforge-1` (nombre único del
@@ -119,9 +118,12 @@ Crear un Proxy Host:
   gotcha de alias compartido en `docker/apps/nginx-proxy-manager/README.md`;
   la instancia compartida YA usa ese alias en `npm-docker_default`)
 - Puerto: `7130`
-- SSL: Let's Encrypt, forzar HTTPS
+- SSL: Let's Encrypt, `ssl_forced: true`
 
-**No crear Proxy Host para el puerto 7131 (auth)** — no está publicado ni
+Verificado en producción: `curl https://api-medicai.testingnad.space/api/health`
+→ `{"status":"ok","version":"2.3.1",...}`.
+
+**No se creó Proxy Host para el puerto 7131 (auth)** — no está publicado ni
 siquiera en loopback en esta instancia (reseteado por el override, ver
 arriba).
 
