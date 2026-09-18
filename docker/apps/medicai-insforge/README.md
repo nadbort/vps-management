@@ -18,6 +18,29 @@ decisión 2026-09-16, sin necesidad documentada todavía de compartir
 - **Consumidor**: solo `medicai` (`docker/apps/medicai/` en este mismo
   repo).
 
+## ⚠️ Efecto colateral en kobok (2026-09-18) — ya resuelto, leer antes de tocar redes
+
+Levantar esta instancia rompió a kobok-babel/kobok-lector durante dos días,
+**sin que hubiera nada mal en la configuración de MEDICAI**: su servicio
+compose también se llama `insforge`, así que al unirse a la red compartida
+`npm-docker_default` quedó registrado bajo ese alias — el mismo que ya
+usaba la instancia compartida. Desde NPM (único contenedor que vive solo en
+esa red), `insforge` pasó a resolver en round-robin entre ambas, y ~50% de
+las peticiones a `api-babel.testingnad.space` terminaban acá, devolviendo
+401 `Invalid token` para tokens que esta instancia no conoce.
+
+El Proxy Host de MEDICAI estaba bien desde el día uno (usa
+`medicai-insforge-insforge-1`, ver más abajo). El que incumplía la regla
+era el de `api-babel`, creado antes de que la regla existiera; se corrigió
+el 2026-09-18. **Detalle completo del incidente, la verificación y los
+aprendizajes**: `docker/apps/nginx-proxy-manager/README.md`.
+
+Moraleja para la próxima instancia dedicada: el choque no es solo de
+*nombre de red* (que acá se evitó bien con `medicai-insforge_default`),
+sino también de *alias de servicio* en la red compartida — y ese no se
+puede evitar desde el compose, solo apuntando cada Proxy Host al nombre
+único del contenedor.
+
 ## ⚠️ Pin de versión — bug real en upstream
 
 El HEAD de `InsForge` al momento de este despliegue (`fca20f3`,

@@ -59,3 +59,70 @@ con el **nombre único del contenedor** (`docker ps` — típicamente
 genérico del servicio compose (`web`, `app`, `api`, ...), aunque hoy no
 choque con ninguna otra app — evita que una app futura con el mismo nombre
 de servicio rompa silenciosamente el ruteo de una app ya en producción.
+
+### Segunda ocurrencia, esta vez rompiendo producción (2026-09-18): alias `insforge`
+
+El riesgo que anticipaba la regla de arriba se materializó, y **no fue con
+`web` sino con `insforge`** — la regla aplica a CUALQUIER nombre de
+servicio, no solo a los obvios.
+
+- El 2026-09-16 se levantó `medicai-insforge` como instancia DEDICADA para
+  medicai. Su override evitó con cuidado el choque de *nombre de red*
+  (`medicai-insforge_default` vs `insforge_default`), pero su servicio se
+  sigue llamando `insforge`, así que ambos contenedores quedaron
+  registrados bajo ese mismo alias en `npm-docker_default`:
+
+  ```
+  insforge-insforge-1          aliases: [insforge-insforge-1, insforge]         172.19.0.5
+  medicai-insforge-insforge-1  aliases: [medicai-insforge-insforge-1, insforge] 172.19.0.8
+  ```
+
+- El Proxy Host `api-babel.testingnad.space` (id 5, creado el 2026-09-02,
+  ANTES de que existiera esta regla) seguía apuntando al nombre genérico
+  `insforge` — el único de los 8 hosts que no la cumplía. Resultado: **~50%
+  de las peticiones de kobok-lector Y kobok-babel se iban a la InsForge de
+  medicai**, que responde `{"error":"AUTH_UNAUTHORIZED","message":"Invalid
+  token"}` (401) porque no conoce esos tokens. Síntoma para el usuario:
+  401 intermitentes al azar (`GET lector_sagas -> HTTP 401`), con logins y
+  refreshes fallando una de cada dos veces, y sin ningún 401 registrado en
+  el log de la InsForge correcta (las peticiones perdidas ni llegaban ahí).
+
+- Cómo verificar el round-robin, desde el propio contenedor de NPM:
+  ```bash
+  docker exec npm-docker-app-1 sh -c 'for i in $(seq 1 10); do getent hosts insforge; done'
+  # 172.19.0.8 / 172.19.0.8 / 172.19.0.5 / 172.19.0.5 / ... alternando
+  ```
+
+**Arreglo aplicado**: `forward_host` del host 5 pasó de `insforge` a
+`insforge-insforge-1`, tanto en el `.conf` generado (efecto inmediato, con
+`nginx -t` + `nginx -s reload`, sin downtime) como en la tabla `proxy_host`
+de `/data/database.sqlite` (para que sobreviva a cualquier regeneración de
+config desde la UI o una renovación de certificado). Tras el cambio: 12/12
+peticiones al contenedor correcto, login y refresh 200 consistentes.
+
+**Dos aprendizajes para no repetirlo:**
+
+1. Las apps NO se ven afectadas por dentro: `kobok-lector-web-1`,
+   `kobok-babel-web-1` y `medicai-web-1` resuelven `insforge`
+   correctamente (6/6 cada una) porque cada una está unida TAMBIÉN a la red
+   privada de SU InsForge, que tiene prioridad sobre la compartida (Docker
+   no hace round-robin entre redes distintas, solo dentro de una misma
+   red). El único contenedor vulnerable es NPM, que vive SOLO en
+   `npm-docker_default` — la única red donde conviven los dos. Por eso este
+   bug se ve exclusivamente a través del proxy.
+2. Declarar `aliases` explícitos en el compose **no** sirve como mitigación:
+   Compose agrega el nombre del servicio igual, además de los tuyos
+   (verificado: `aliases = [<contenedor>, insforge, <alias-custom>]`). La
+   única defensa práctica sigue siendo la regla de arriba — `forward_host`
+   con nombre de contenedor único, siempre.
+
+**Estado de los 8 Proxy Hosts (auditados 2026-09-18): todos cumplen la
+regla.** Auditoría rápida:
+```bash
+docker exec npm-docker-app-1 node -e "
+const db=require('/app/node_modules/sqlite3').verbose();
+new db.Database('/data/database.sqlite').all(
+  'select id,domain_names,forward_host,forward_port from proxy_host where is_deleted=0 order by id',
+  (e,r)=>r.forEach(x=>console.log(x.id,'|',x.domain_names,'->',x.forward_host+':'+x.forward_port)));
+"
+```
