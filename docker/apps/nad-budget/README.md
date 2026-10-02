@@ -60,6 +60,6 @@ subió a `gdrive-backup:BACKUPS/insforge`. Restore de la instancia entera, no po
 
 ## Pendiente
 
-- Registrar el usuario en el dashboard y crear `BUDGET_APP_USER_ID` con su uuid
-  (`select id,email from auth.users`) — sin esto `/start <frase>` no puede vincular el chat.
-- Vincular el chat: `/start <BUDGET_TELEGRAM_LINK_SECRET>` en @nadBudgetBot.
+- Vincular el chat: `/start <BUDGET_TELEGRAM_LINK_SECRET>` en @nadBudgetBot (el usuario dueño,
+  `BUDGET_APP_USER_ID`, ya está fijado — es la cuenta global `diegovisualcom@gmail.com`,
+  creada 2026-09-03 desde Kobok).
