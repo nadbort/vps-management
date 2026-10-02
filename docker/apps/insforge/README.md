@@ -18,7 +18,10 @@ de la misma instancia en vez de levantar una por app.
 - **Consumidores**: `kobok-babel` (primero, ver `docker/apps/kobok-babel/`
   en este mismo repo, y `docs/plan.md` §8/§12 del repo de esa app para el
   contrato de API completo, ya confirmado contra una instancia real) y
-  `kobok-lector` (segundo, ver `docker/apps/kobok-lector/`).
+  `kobok-lector` (segundo, ver `docker/apps/kobok-lector/`) y
+  `nad-budget` (tercero, tablas `budget_*`, ver `docker/apps/nad-budget/`).
+  Ojo: los **secretos** de InsForge (`/api/secrets`) también son globales a la
+  instancia — prefijarlos igual que las tablas (`BUDGET_*`).
 
 ## Implicaciones de ser compartida (leer antes de agregar un segundo proyecto)
 
