@@ -46,11 +46,20 @@ instancia entera. Verificado 2026-10-02: un dump manual incluye las 7 tablas `bu
 subió a `gdrive-backup:BACKUPS/insforge`. Restore de la instancia entera, no por proyecto
 (ver `docker/apps/insforge/README.md`). El código y la edge function viven en git.
 
-## Pendiente (2026-10-02)
+## Publicación (hecho 2026-10-02)
 
-- DNS: `budget.testingnad.space` NO resuelve (DNS en Namecheap, sin comodín) — crear
-  registro A → `178.104.225.166`.
-- Proxy Host en NPM: `forward_host` = `nad-budget-web`, puerto 80 (nombre único, ver regla
-  de alias en `docker/apps/nginx-proxy-manager/README.md`), Let's Encrypt, Force SSL.
-- Secretos `BUDGET_*` + `setWebhook` de Telegram (requieren el token del bot).
-- Registrar el usuario en el dashboard y usar su uuid como `BUDGET_APP_USER_ID`.
+- DNS Namecheap: registro A `budget` → `178.104.225.166`.
+- NPM: Proxy Host id 9 `budget.testingnad.space` → `nad-budget-web:80`, cert Let's Encrypt
+  id 10 (vence 2026-12-31, renovación automática de NPM), Force SSL + HTTP/2.
+  (Esta versión de NPM rechaza `letsencrypt_agree`/email en `meta` al crear el cert por API:
+  solo acepta `{"dns_challenge": false}`.)
+- Secretos creados: `BUDGET_TELEGRAM_BOT_TOKEN`, `BUDGET_TELEGRAM_LINK_SECRET`,
+  `BUDGET_OPENROUTER_API_KEY` (misma key que usa kobok-lector).
+- Webhook de Telegram → `https://budget.testingnad.space/budget-telegram-webhook`
+  (antes apuntaba a un túnel cloudflared de la PC de desarrollo).
+
+## Pendiente
+
+- Registrar el usuario en el dashboard y crear `BUDGET_APP_USER_ID` con su uuid
+  (`select id,email from auth.users`) — sin esto `/start <frase>` no puede vincular el chat.
+- Vincular el chat: `/start <BUDGET_TELEGRAM_LINK_SECRET>` en @nadBudgetBot.
