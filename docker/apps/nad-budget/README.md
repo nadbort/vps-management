@@ -36,7 +36,7 @@ el alias `deno` existe también en `medicai-insforge`). Solo POST (GET → 403).
 
 **Los secretos de InsForge son globales a la instancia**, por eso llevan prefijo:
 `BUDGET_TELEGRAM_BOT_TOKEN`, `BUDGET_TELEGRAM_LINK_SECRET`, `BUDGET_OPENROUTER_API_KEY`,
-`BUDGET_LLM_MODEL` (opcional), `BUDGET_APP_USER_ID` (uuid del usuario en `auth.users`).
+`BUDGET_LLM_MODEL` y `BUDGET_STT_MODEL` (opcionales; modelo de clasificación y de transcripción de notas de voz), `BUDGET_APP_USER_ID` (uuid del usuario en `auth.users`).
 Se crean con `POST /api/secrets`.
 
 ## Backup
