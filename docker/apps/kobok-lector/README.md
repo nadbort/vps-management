@@ -102,13 +102,15 @@ isPublic: true}` contra la instancia compartida.
 
 El nivel nuevo (memoria de 3 niveles, `/api/concepts/lookup`) NO usa
 Perplexity ni ningún servicio separado — usa OpenRouter con el modelo
-`deepseek/deepseek-v4-flash-0731:online` (env `OPENROUTER_CONCEPT_MODEL`),
+`deepseek/deepseek-v4.1-flash:online` (env `OPENROUTER_CONCEPT_MODEL`;
+reemplazó a `deepseek-v4-flash-0731` el 2026-10-06 — ~25% más rápido, misma
+precisión),
 mismo `OPENROUTER_API_KEY` que el resto de las llamadas. El sufijo
 `:online` agrega búsqueda web real (vía Exa) a cualquier modelo de
 OpenRouter — mucho más barato que un modelo con búsqueda nativa tipo Sonar
 Pro (~$0.0076 por consulta grounded, confirmado con pruebas reales, contra
 ~$15/M tokens de salida de Sonar Pro). El id del modelo va **pineado a una
-fecha concreta** — el alias `deepseek/deepseek-v4-flash-latest` NO es
+versión concreta** — el alias `deepseek/deepseek-v4-flash-latest` NO es
 invocable en OpenRouter (probado: HTTP 400 "not a valid model ID") —
 actualizar `OPENROUTER_CONCEPT_MODEL` a mano cuando DeepSeek saque una
 versión nueva de la familia "flash".
