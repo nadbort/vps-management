@@ -219,6 +219,23 @@ prueba, contenedor corriendo, import real vía HTTP) antes de desplegar, y
 de nuevo contra producción real después de desplegar — no solo tests
 unitarios.
 
+## Feed de resaltados → Zettelkasten de NOTES AI (2026-10-10)
+
+`GET https://lector.testingnad.space/api/zettelkasten/feed` devuelve la
+lista COMPLETA de resaltados con `send_to_zettelkasten = true` (interruptor
+"Enviar al Zettelkasten" en el editor de resaltados; migración 0004). Lo
+consume el bridge de NOTES AI desde el PC del usuario cada 5 min (conexión
+saliente, nada que abrir en el VPS). Kobok nunca escribe en el vault.
+
+Variables en `/root/kobok-lector/.env` (gitignorado):
+- `ZETTELKASTEN_FEED_TOKEN` — Bearer compartido con el bridge (va en el
+  `.env` de NOTES AI como `KOBOK_LECTOR_FEED_TOKEN`). Vacía = ruta 404.
+- `ZETTELKASTEN_FEED_USER_ID` — `0f8c7144-…` (diegovisualcom@gmail.com).
+- `PUBLIC_BASE_URL=https://lector.testingnad.space`.
+
+Ante un fallo de la base responde 5xx, nunca `items: []`: el bridge borra
+las notas cuyos ids dejan de aparecer.
+
 ## Backup/restore
 
 El backup es de la instancia compartida de InsForge, no específico de esta
