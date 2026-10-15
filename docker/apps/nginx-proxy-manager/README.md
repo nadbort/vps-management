@@ -126,3 +126,33 @@ new db.Database('/data/database.sqlite').all(
   (e,r)=>r.forEach(x=>console.log(x.id,'|',x.domain_names,'->',x.forward_host+':'+x.forward_port)));
 "
 ```
+
+## ⚠️ Gotcha: NPM no comprime JSON por defecto (2026-10-15)
+
+`nginx.conf` de NPM trae `gzip on` **sin** `gzip_types` (o sea, solo
+`text/html`) y además `proxy_set_header Accept-Encoding ""` — el backend
+nunca comprime y nginx tampoco comprime `application/json`. Toda API
+detrás de NPM manda su JSON **crudo**. Caso real: el lector de kobok-babel
+bajaba ~5.8 MB de JSON sin comprimir por libro (~0.7 MB con gzip), ver
+`docker/apps/kobok-babel/README.md`.
+
+**Aplicado solo al host 5 (`api-babel.testingnad.space`)**, vía la pestaña
+*Advanced* del Proxy Host (campo `advanced_config` — persiste en
+`/data/database.sqlite`, sobrevive a regeneraciones):
+
+```nginx
+gzip_types application/json;
+gzip_proxied any;
+gzip_min_length 1024;
+gzip_vary on;
+```
+
+Se hizo con la API de NPM (`PUT /api/nginx/proxy-hosts/5`), que regenera
+`5.conf`, corre `nginx -t` y recarga sin downtime — igual que guardar desde
+el panel. Verificado: `/api/docs` (3485 B) llega `content-encoding: gzip`
+en 536 B; babel y lector siguen en 200.
+
+Si otra API con respuestas JSON grandes se nota lenta (p.ej.
+`api-medicai`), copiar el mismo bloque en el *Advanced* de su host. **No
+agregar `text/event-stream`** a `gzip_types` en hosts con SSE: gzip
+bufferiza y rompe el streaming.

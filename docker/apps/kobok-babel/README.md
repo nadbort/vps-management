@@ -106,6 +106,18 @@ Variables en `/root/kobok-babel/.env` (gitignorado):
 - `ZETTELKASTEN_FEED_USER_ID` — `0f8c7144-…` (diegovisualcom@gmail.com).
 - `PUBLIC_BASE_URL=https://babel.testingnad.space`.
 
+## Rendimiento de carga del lector (2026-10-15)
+
+Abrir un libro tardaba varios segundos en el celular. No era el servidor
+(Postgres 15 ms, Next 55 ms, VPS ocioso): el lector bajaba el
+`content_html` de TODAS las secciones (5.8 MB en el libro más grande) y
+ese JSON viajaba sin comprimir por NPM. Arreglado en dos partes:
+
+- App (commit `7e05c7b` en kobok-babel): solo el capítulo actual, con
+  prefetch del siguiente, y consultas en paralelo.
+- Proxy: gzip de `application/json` en el host `api-babel`, ver el gotcha
+  en `docker/apps/nginx-proxy-manager/README.md`.
+
 ## Backup/restore
 
 El backup es de la instancia compartida de InsForge, no específico de esta
