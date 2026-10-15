@@ -92,6 +92,20 @@ El bucket de Storage de esta app (`kobok-babel`, público) ya está creado
 contra la instancia compartida — ver `INSFORGE_STORAGE_BUCKET` en
 `.env.example`.
 
+## Feed de resaltados → Zettelkasten de NOTES AI (2026-10-15)
+
+`GET https://babel.testingnad.space/api/zettelkasten/feed` — mismo contrato
+e implementación que kobok-lector (ver `docker/apps/kobok-lector/README.md`),
+sobre la tabla `highlights` (migración 0010). Lista COMPLETA de resaltados
+con `send_to_zettelkasten = true`; ante un fallo de la base responde 5xx,
+nunca `items: []`.
+
+Variables en `/root/kobok-babel/.env` (gitignorado):
+- `ZETTELKASTEN_FEED_TOKEN` — clave PROPIA (distinta de la de Lector); va en
+  el `.env` de NOTES AI como `KOBOK_BABEL_FEED_TOKEN`. Vacía = ruta 404.
+- `ZETTELKASTEN_FEED_USER_ID` — `0f8c7144-…` (diegovisualcom@gmail.com).
+- `PUBLIC_BASE_URL=https://babel.testingnad.space`.
+
 ## Backup/restore
 
 El backup es de la instancia compartida de InsForge, no específico de esta
