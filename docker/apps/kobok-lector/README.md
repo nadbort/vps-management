@@ -244,3 +244,13 @@ en este mismo repo. Un restore de ese backup trae de vuelta los datos de
 kobok-lector junto con los de kobok-babel y cualquier otro proyecto que
 cuelgue de la misma instancia; no hay manera de restaurar solo kobok-lector
 de forma aislada con este mecanismo.
+
+## Rendimiento de carga del lector (2026-10-15)
+
+Mismo problema y mismo arreglo que kobok-babel (ver "Rendimiento de carga
+del lector" en `docker/apps/kobok-babel/README.md`): el lector bajaba el
+`content_html` de todas las secciones (~5 MB en los libros más grandes).
+Ahora pide solo el capítulo actual, con prefetch del siguiente (commit
+`f1bdc42` en kobok-lector). El gzip de
+JSON en el proxy `api-babel` ya cubre a esta app también, porque usa esa
+misma API.
