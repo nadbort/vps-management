@@ -118,6 +118,22 @@ ese JSON viajaba sin comprimir por NPM. Arreglado en dos partes:
 - Proxy: gzip de `application/json` en el host `api-babel`, ver el gotcha
   en `docker/apps/nginx-proxy-manager/README.md`.
 
+## Audiolibro sincronizado (2026-10-16)
+
+Botón 🎧 del lector: el usuario sube el MP3 del libro y el reproductor
+resalta palabra por palabra (commit `efac952`). Mismo diseño que
+kobok-lector — ver "Audiolibro sincronizado" en
+`docker/apps/kobok-lector/README.md` para ffmpeg dentro del contenedor (con
+`nice`), la carpeta temporal `AUDIO_WORK_DIR`, que un deploy corta un job
+en curso, el Storage por capítulo y el costo de Whisper. Diferencias acá:
+
+- Tablas `book_audio` + `book_section_audio` (migración `0011_book_audio.sql`).
+- Whisper recibe el idioma del libro (`languages.code`); japonés/chino/
+  tailandés se alinean carácter por carácter (medido: inglés 98% de palabras
+  con tiempo exacto, japonés 85%).
+- Las dos apps tienen su propia cola de un job a la vez: en el peor caso
+  hay 2 procesamientos de audio en paralelo en el VPS.
+
 ## Backup/restore
 
 El backup es de la instancia compartida de InsForge, no específico de esta
