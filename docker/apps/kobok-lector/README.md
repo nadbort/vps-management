@@ -254,3 +254,29 @@ Ahora pide solo el capítulo actual, con prefetch del siguiente (commit
 `f1bdc42` en kobok-lector). El gzip de
 JSON en el proxy `api-babel` ya cubre a esta app también, porque usa esa
 misma API.
+
+## Audiolibro sincronizado (2026-10-16)
+
+Botón 🎧 del lector: el usuario sube el MP3 del libro (uno o varios
+archivos) y el reproductor resalta palabra por palabra (commit `505db7b`).
+Lo que importa a nivel servidor:
+
+- **ffmpeg corre DENTRO del contenedor web** (`apk add ffmpeg` en el
+  Dockerfile), con `nice -n 10` para no robarle CPU a las otras apps. Un
+  job a la vez (cola en memoria del proceso).
+- **Disco temporal:** la subida (partes de 5 MB, hasta 1.5 GB por libro) y
+  los intermedios van a `AUDIO_WORK_DIR` (default `/tmp/kobok-audio`, dentro
+  del contenedor, sin volumen). Se borra al terminar cada job.
+- **Un deploy (o restart) mata un job en curso** — la UI lo marca como
+  interrumpido a los 15 min sin progreso y el usuario lo vuelve a subir.
+- **Resultado:** un `.m4a` (AAC mono 48 kbps, ~21 MB/h) por capítulo en el
+  Storage de InsForge (`books/<bookId>/audio/<runId>/`, límite de InsForge
+  50 MB por objeto) + tiempos por palabra en `lector_book_audio` y
+  `lector_book_section_audio` (migración `0004_book_audio.sql` — comparte
+  número con `0004_highlights_send_to_zettelkasten.sql`, sin problema
+  porque `migrate.sh` registra el nombre completo del archivo). Al
+  reemplazar un audio los `.m4a` viejos quedan en el Storage (sin borrado).
+- **Sincronización:** Whisper vía OpenRouter (`OPENROUTER_STT_MODEL`,
+  default `openai/whisper-large-v3-turbo`, ~US$0.012/hora de audio, mismo
+  `OPENROUTER_API_KEY`) solo para obtener tiempos; el texto mostrado es el
+  del EPUB. Ninguna variable nueva es obligatoria en el `.env`.
