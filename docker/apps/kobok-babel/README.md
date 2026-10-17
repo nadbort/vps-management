@@ -134,6 +134,22 @@ en curso, el Storage por capítulo y el costo de Whisper. Diferencias acá:
 - Las dos apps tienen su propia cola de un job a la vez: en el peor caso
   hay 2 procesamientos de audio en paralelo en el VPS.
 
+## Admin + catálogo compartido de libros (2026-10-17)
+
+Commit `070d5d4`, migración `0012_shared_catalog.sql`. Un admin importa libros, les agrega el
+audio y los publica desde `/admin`; todo usuario con sesión ve los libros
+publicados, pero su progreso, resaltados y notas son suyos. Las historias generadas siguen siendo privadas de quien las genera.
+
+- **Quién es admin:** variable `ADMIN_EMAILS` en `/root/kobok-babel/.env`
+  (separada por comas; hoy `diegovisualcom@gmail.com`). Solo emails que YA
+  tienen cuenta: InsForge no exige verificar el email al registrarse, así
+  que un email libre lo podría registrar cualquiera. Cambiarla requiere
+  recrear el contenedor (`docker compose up -d` en `/root/kobok-babel`).
+- **Catálogo abierto:** las cuentas de InsForge son compartidas, así que
+  "todo usuario" incluye cualquier cuenta de cualquier app de la instancia.
+- **Un libro publicado no se puede borrar** (trigger en la base): borrarlo
+  arrastraría los datos de todos sus lectores. Primero se retira del catálogo.
+
 ## Backup/restore
 
 El backup es de la instancia compartida de InsForge, no específico de esta
