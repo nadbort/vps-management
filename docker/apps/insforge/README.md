@@ -109,9 +109,29 @@ contra una instancia real, ver `docs/plan.md` §12 del repo de kobok-babel).
 ensayado 2026-09-02** — primer patrón formal de backup de este VPS
 (`vps/state.md` documentaba que antes no existía ninguno para ningún app).
 Respalda la instancia COMPLETA (todos los proyectos que cuelguen de ella a
-la vez, no solo uno). Ver `backup.sh` en esta carpeta — `pg_dump` + tar del
-volumen de storage, subido por `rclone` a un remoto DEDICADO
-(`gdrive-backup:`, ver abajo).
+la vez, no solo uno). Ver `backup.sh` en esta carpeta — `pg_dump` diario +
+espejo incremental del volumen de storage, subidos por `rclone` a un remoto
+DEDICADO (`gdrive-backup:`, ver abajo).
+
+**Layout en Drive (`gdrive-backup:BACKUPS/insforge/`), desde 2026-10-17:**
+- `db-AAAAMMDD.dump` — un dump por día (también quedan 14 días en
+  `/root/insforge-backups` del VPS; son ~5 MB cada uno).
+- `storage/` — espejo exacto del volumen `insforge_storage-data`
+  (`rclone sync`: cada noche sube solo lo nuevo o cambiado).
+- `storage-archive/AAAAMMDD/` — lo que ese día se borró o se sobrescribió
+  en el espejo (`--backup-dir`); se purga a los 30 días.
+- `storage-AAAAMMDD.tar.gz` — tars completos del esquema VIEJO (hasta
+  2026-10-17); redundantes con `storage/`.
+
+**Por qué ya no hay tar diario:** se guardaban 14 tars completos del storage
+en el VPS y el audio de los audiolibros (kobok-lector/kobok-babel) ya viene
+comprimido, así que cada audiolibro ocupaba ~16 veces su tamaño en disco.
+Ahora el storage no ocupa nada extra en el VPS.
+
+**Restaurar el storage:** `rclone copy gdrive-backup:BACKUPS/insforge/storage
+<carpeta>` y montar/copiar esa carpeta como volumen `insforge_storage-data`
+(estructura `<bucket>/<key>`). Para recuperar un archivo borrado o pisado,
+buscarlo en `storage-archive/<fecha del día siguiente>/`.
 
 **Remote de rclone**: `gdrive:` (el que monta Jellyfin, `vps/rclone-gdrive.md`)
 es `scope=drive.readonly` — no puede escribir. Se usa `gdrive-backup:`,

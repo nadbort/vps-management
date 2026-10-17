@@ -20,6 +20,11 @@ _Auditado por primera vez: 2026-07-12._
 
 - Ya hay 4 GB de swap como colchón (antes no había). Aun así, vigilar con `free -h` /
   `docker stats` si se despliegan apps pesadas.
+- **Caché de builds de Docker:** cada deploy (kobok-lector, kobok-babel, etc.) la
+  hace crecer — llegó a 21 GB sin uso (liberados 2026-10-17). Cron semanal en el
+  crontab de root (domingo 4:30): `docker builder prune -f --filter until=168h`,
+  conserva solo la de los últimos 7 días para que los deploys sigan rápidos.
+  Ver uso con `docker system df`.
 - **Sin GPU:** cualquier transcoding de video (Jellyfin) sería por CPU. Un 4K AV1 no se
   puede transcodificar en tiempo real aquí — depende de Direct Play en el cliente.
 - El firewall está inactivo. Cualquier `ports:` en un `docker-compose.yml` queda

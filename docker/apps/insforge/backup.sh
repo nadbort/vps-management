@@ -10,12 +10,26 @@
 # ni en el override): `insforge-postgres-1`, volumen `insforge_storage-data`.
 # Verificar con `docker ps` / `docker volume ls` tras el primer `up` si esto
 # no calza (por ejemplo si se clona el repo con otro nombre de carpeta).
+#
+# Storage: espejo INCREMENTAL en Drive (desde 2026-10-17), no un tar diario.
+# Antes se hacía un `tar czf` del volumen entero cada noche y se guardaban 14
+# en el VPS: el audio de los audiolibros ya viene comprimido, así que cada
+# audiolibro terminaba ocupando ~16 veces su tamaño en disco. Ahora:
+#   - `storage/`                  espejo exacto del volumen (solo sube lo
+#                                 nuevo/cambiado);
+#   - `storage-archive/<fecha>/`  lo que ese día se borró o se sobrescribió
+#                                 del espejo (--backup-dir), así un borrado
+#                                 accidental no se pierde; se purga a los
+#                                 STORAGE_ARCHIVE_DAYS días.
+# Nada del storage queda en el disco del VPS.
 set -euo pipefail
 
 BACKUP_DIR="/root/insforge-backups"
 # gdrive-backup: (scope drive.file, dedicado) — NO gdrive: (solo lectura,
 # el que monta Jellyfin). Ver .env.example de esta carpeta.
 RCLONE_REMOTE="${RCLONE_REMOTE:-gdrive-backup:BACKUPS/insforge}"
+STORAGE_VOLUME_DIR="$(docker volume inspect insforge_storage-data --format '{{.Mountpoint}}')"
+STORAGE_ARCHIVE_DAYS=30
 STAMP="$(date +%Y%m%d)"
 
 mkdir -p "$BACKUP_DIR"
@@ -30,16 +44,27 @@ echo "[$(date -Iseconds)] pg_dump..."
 docker exec insforge-postgres-1 pg_dump -U postgres -Fc insforge \
   > "$BACKUP_DIR/db-$STAMP.dump"
 
-echo "[$(date -Iseconds)] tar del volumen de storage..."
-docker run --rm \
-  -v insforge_storage-data:/data \
-  -v "$BACKUP_DIR:/out" \
-  alpine tar czf "/out/storage-$STAMP.tar.gz" -C /data .
+echo "[$(date -Iseconds)] subiendo dumps a $RCLONE_REMOTE..."
+rclone copy "$BACKUP_DIR" "$RCLONE_REMOTE" --include 'db-*.dump'
 
-echo "[$(date -Iseconds)] subiendo a $RCLONE_REMOTE..."
-rclone copy "$BACKUP_DIR" "$RCLONE_REMOTE"
+echo "[$(date -Iseconds)] espejo del storage ($STORAGE_VOLUME_DIR) -> $RCLONE_REMOTE/storage..."
+rclone sync "$STORAGE_VOLUME_DIR" "$RCLONE_REMOTE/storage" --create-empty-src-dirs \
+  --backup-dir "$RCLONE_REMOTE/storage-archive/$STAMP"
 
-echo "[$(date -Iseconds)] purgando backups locales de más de 14 días..."
-find "$BACKUP_DIR" -mtime +14 -delete
+echo "[$(date -Iseconds)] purgando storage-archive de más de $STORAGE_ARCHIVE_DAYS días..."
+# Por el NOMBRE de la carpeta (fecha del día en que se archivó), no con
+# --min-age: los archivos movidos a --backup-dir conservan su fecha de
+# modificación original, así que --min-age los borraría el mismo día.
+CUTOFF="$(date -d "-$STORAGE_ARCHIVE_DAYS days" +%Y%m%d)"
+# `|| true`: la carpeta no existe hasta el primer día en que algo se borra o
+# se pisa, y sin esto `set -e` + pipefail cortan el script acá.
+{ rclone lsf --dirs-only "$RCLONE_REMOTE/storage-archive" 2>/dev/null || true; } | tr -d '/' | while read -r day; do
+  if [[ "$day" =~ ^[0-9]{8}$ && "$day" < "$CUTOFF" ]]; then
+    rclone purge "$RCLONE_REMOTE/storage-archive/$day"
+  fi
+done
+
+echo "[$(date -Iseconds)] purgando dumps locales de más de 14 días..."
+find "$BACKUP_DIR" -name 'db-*.dump' -mtime +14 -delete
 
 echo "[$(date -Iseconds)] listo."
