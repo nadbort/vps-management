@@ -27,6 +27,10 @@ en 2026). Proyecto en Google Cloud Console: `rclone-jellyfin`.
   "Testing" el token caduca cada 7 días).
 - La cuenta de Google autorizada es la del dueño del VPS (la que tiene los videos).
 - Scope: `drive.readonly` → rclone NUNCA puede borrar ni modificar nada en el Drive.
+- **Este mismo client_id/secret lo usa también `gdrive-backup:`** (backup de
+  InsForge, scope `drive.file`, token propio) desde 2026-10-19 — ver
+  `docker/apps/insforge/README.md`. Borrar o rotar este client en Google Cloud
+  rompe los DOS: el montaje de Jellyfin y el backup.
 
 Si el token dejara de funcionar (revocado, etc.), regenerarlo así:
 1. En una máquina con navegador (ej. el PC del usuario) con rclone instalado:

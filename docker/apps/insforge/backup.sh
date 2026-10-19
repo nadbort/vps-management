@@ -27,7 +27,11 @@ set -euo pipefail
 BACKUP_DIR="/root/insforge-backups"
 # gdrive-backup: (scope drive.file, dedicado) — NO gdrive: (solo lectura,
 # el que monta Jellyfin). Ver .env.example de esta carpeta.
-RCLONE_REMOTE="${RCLONE_REMOTE:-gdrive-backup:BACKUPS/insforge}"
+# Desde 2026-10-19 usa el client_id propio (proyecto rclone-jellyfin), no el
+# compartido de rclone. Con drive.file cada client_id solo ve lo que creó, así
+# que el destino es una carpeta nueva: BACKUPS/insforge (la del client_id
+# viejo) sigue en Drive, accesible solo con el remote gdrive-backup-legacy:.
+RCLONE_REMOTE="${RCLONE_REMOTE:-gdrive-backup:BACKUPS-VPS/insforge}"
 STORAGE_VOLUME_DIR="$(docker volume inspect insforge_storage-data --format '{{.Mountpoint}}')"
 STORAGE_ARCHIVE_DAYS=30
 STAMP="$(date +%Y%m%d)"

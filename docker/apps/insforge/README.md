@@ -113,22 +113,24 @@ la vez, no solo uno). Ver `backup.sh` en esta carpeta — `pg_dump` diario +
 espejo incremental del volumen de storage, subidos por `rclone` a un remoto
 DEDICADO (`gdrive-backup:`, ver abajo).
 
-**Layout en Drive (`gdrive-backup:BACKUPS/insforge/`), desde 2026-10-17:**
+**Layout en Drive (`gdrive-backup:BACKUPS-VPS/insforge/`), desde 2026-10-17
+(carpeta `BACKUPS-VPS` desde 2026-10-19, ver "Remote de rclone"):**
 - `db-AAAAMMDD.dump` — un dump por día (también quedan 14 días en
   `/root/insforge-backups` del VPS; son ~5 MB cada uno).
 - `storage/` — espejo exacto del volumen `insforge_storage-data`
   (`rclone sync`: cada noche sube solo lo nuevo o cambiado).
 - `storage-archive/AAAAMMDD/` — lo que ese día se borró o se sobrescribió
   en el espejo (`--backup-dir`); se purga a los 30 días.
-- `storage-AAAAMMDD.tar.gz` — tars completos del esquema VIEJO (hasta
-  2026-10-17); redundantes con `storage/`.
+- Los tars completos del esquema viejo (`storage-AAAAMMDD.tar.gz`, hasta
+  2026-10-17) y los dumps hasta 2026-10-18 quedaron en la carpeta VIEJA
+  `BACKUPS/insforge` (solo visible con `gdrive-backup-legacy:`).
 
 **Por qué ya no hay tar diario:** se guardaban 14 tars completos del storage
 en el VPS y el audio de los audiolibros (kobok-lector/kobok-babel) ya viene
 comprimido, así que cada audiolibro ocupaba ~16 veces su tamaño en disco.
 Ahora el storage no ocupa nada extra en el VPS.
 
-**Restaurar el storage:** `rclone copy gdrive-backup:BACKUPS/insforge/storage
+**Restaurar el storage:** `rclone copy gdrive-backup:BACKUPS-VPS/insforge/storage
 <carpeta>` y montar/copiar esa carpeta como volumen `insforge_storage-data`
 (estructura `<bucket>/<key>`). Para recuperar un archivo borrado o pisado,
 buscarlo en `storage-archive/<fecha del día siguiente>/`.
@@ -136,15 +138,36 @@ buscarlo en `storage-archive/<fecha del día siguiente>/`.
 **Remote de rclone**: `gdrive:` (el que monta Jellyfin, `vps/rclone-gdrive.md`)
 es `scope=drive.readonly` — no puede escribir. Se usa `gdrive-backup:`,
 un remote separado con `scope=drive.file` (solo puede tocar sus propios
-archivos, nunca los de Jellyfin ni el resto del Drive), creado con:
+archivos, nunca los de Jellyfin ni el resto del Drive).
+
+**Client_id propio desde 2026-10-19** (el compartido de rclone se retira
+durante 2026): `gdrive-backup:` reusa el client_id/secret de `gdrive:`
+(proyecto de Google Cloud `rclone-jellyfin`, Desktop app, consentimiento
+**publicado** — en "Testing" el token caducaría a los 7 días). Mismo
+proyecto, distinto token y distinto scope (`drive.file` acá,
+`drive.readonly` en Jellyfin).
+
+⚠️ Con `drive.file`, Google limita cada client_id a los archivos que creó
+ESE client_id: al cambiar de client_id el remote deja de ver todo lo que
+subió el anterior. Por eso el backup arrancó de cero en
+`BACKUPS-VPS/insforge`. El remote viejo quedó como `gdrive-backup-legacy:`
+(client_id compartido, scope drive.file) solo para leer/borrar la carpeta
+`BACKUPS/insforge` mientras el client_id compartido siga funcionando.
+
+Regenerar el token (si se revoca): el VPS no tiene navegador, así que el
+flujo OAuth se hace con un túnel SSH desde el PC:
 ```bash
-# En una máquina CON navegador (abre una página de consentimiento de Google):
-rclone authorize "drive" --drive-scope drive.file
-# Pegar el token JSON resultante en el VPS (headless, sin navegador —
-# --non-interactive es OBLIGATORIO acá o se cuelga esperando su propio
-# callback de auth que nunca va a llegar):
-rclone config create gdrive-backup drive scope=drive.file token='<json>' --non-interactive
+# En el VPS (deja rclone esperando el callback en 127.0.0.1:53682):
+rclone authorize drive "<CLIENT_ID>" "<CLIENT_SECRET>" --drive-scope drive.file --auth-no-open-browser
+# En el PC, en otra terminal (y dejarla abierta):
+ssh -L 53682:127.0.0.1:53682 hetzner-vps
+# Abrir en el navegador del PC la URL http://127.0.0.1:53682/auth?state=...
+# que imprimió rclone, entrar con la cuenta de Google de los backups y aceptar.
 ```
+Pegar el JSON que imprime rclone en el campo `token` de `[gdrive-backup]`
+en `/root/.config/rclone/rclone.conf`, editando el archivo directamente
+(`rclone config create/update` se cuelga en esta versión, ver
+`vps/rclone-gdrive.md`).
 
 **Gotcha crítico encontrado en el primer rehearsal real (2026-09-02)**: la
 versión original de `pg_dump` en `backup.sh` usaba `docker exec -t` (con
@@ -169,6 +192,5 @@ misma imagen — las tablas de `kobok-babel` (`books`, `terms`,
 montar el `postgresql.conf` custom del compose real en el contenedor de
 prueba — limitación del rehearsal simplificado, no del mecanismo de backup.
 
-**Pendiente menor**: rclone avisa que su `client_id` compartido por defecto
-para Drive se retira durante 2026 — crear uno propio en algún momento
-(https://rclone.org/drive/#making-your-own-client-id).
+~~**Pendiente menor**: client_id compartido de rclone~~ — resuelto
+2026-10-19 (ver "Client_id propio" arriba).
