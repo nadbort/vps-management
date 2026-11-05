@@ -70,6 +70,10 @@ Si algo "no aparece", forzar refresco:
 systemctl restart rclone-gdrive.service
 ```
 
+**3b. Con `drive.file`, nunca escribir por nombre en carpetas ajenas.** Ese scope no ve
+las carpetas que no creó: una ruta como `Learning/x` crea un `Learning` duplicado en vez
+de fallar. Usar `root_folder_id` con el ID real (ver `docker/apps/nadplay/README.md`).
+
 **4. `user_allow_other` habilitado en `/etc/fuse.conf`** — necesario para que el montaje
 use `--allow-other` y así los contenedores Docker (que corren con otros UID) puedan leer
 `/mnt/gdrive`.
