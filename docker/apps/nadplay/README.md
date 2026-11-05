@@ -8,7 +8,7 @@ fotograma y crear playlists. No toca Jellyfin ni la base de InsForge.
 - Contenedor: `nadplay`, sin puertos publicados; solo `npm-docker_default` +
   `insforge_default`.
 - Redeploy: `cd /root/nadplay && docker compose up -d --build`. Tests: `npm test`.
-- Dominio previsto: `play.testingnad.space` (ver "Publicación").
+- Dominio: https://play.testingnad.space (ver "Publicación").
 
 ## Cómo funciona
 
@@ -39,10 +39,11 @@ en vez de fallar (pasó el 2026-11-05 durante el desarrollo; ya corregido). Por 
 El token comparte client_id con `gdrive-backup`, así que también alcanza los backups
 de InsForge. Para aislarlo haría falta un OAuth client propio.
 
-## Publicación
+## Publicación (hecho 2026-11-05)
 
-Pendiente: registro A `play` → `178.104.225.166` en Namecheap y Proxy Host en NPM →
-`nadplay:3000` (nombre único), Force SSL, HTTP/2, y en Advanced:
+- DNS Namecheap: registro A `play` → `178.104.225.166`.
+- NPM: Proxy Host id 12 `play.testingnad.space` → `nadplay:3000`, cert Let's Encrypt
+  id 13 (renovación automática), Force SSL, HTTP/2, block exploits. En Advanced:
 
 ```nginx
 proxy_buffering off;
