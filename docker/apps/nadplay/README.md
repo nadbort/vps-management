@@ -26,6 +26,20 @@ fotograma y crear playlists. No toca Jellyfin ni la base de InsForge.
 - **Login**: cuenta de InsForge + lista `ALLOWED_EMAILS` en `.env`. Cookie propia
   firmada con `SESSION_SECRET`, 30 días.
 
+## Cursos
+
+Sección tipo plataforma de cursos: catálogo, temario, lecciones en Markdown y progreso,
+todo en `data/nadplay.db`. Los videos de una lección son referencias a videos de la
+biblioteca (`@[video](id)`); si el video se borra de Drive, la lección avisa.
+
+- Imágenes y archivos: se suben a `NADTUBE/_nadplay-cursos/<curso>/` (carpeta propia,
+  creada por el token `drive.file`). El escaneo ignora todo lo que empieza por
+  `_nadplay`, y queda fuera de `Learning`, así que no llega a Jellyfin.
+- Copia local temporal en `data/assets/` hasta que el montaje ve el archivo.
+- Solo PNG/JPG/WEBP/GIF/AVIF se sirven en línea; lo demás (SVG incluido) va como descarga.
+- Borrar un curso manda sus adjuntos a la papelera de Drive. Borrar una lección no.
+- Markdown con `marked` + `DOMPurify` incluidos en `public/`, sin CDN.
+
 ## ⚠️ rclone: subir SIEMPRE por ID de carpeta
 
 `rclone/rclone.conf` (fuera de git) tiene solo tokens `drive.file`, copiados de
